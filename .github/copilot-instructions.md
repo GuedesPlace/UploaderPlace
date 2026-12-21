@@ -41,6 +41,7 @@ abzweigt. Die Bezeichnung folgt dem Schema `feature/phase-XX-kurzbeschreibung`.
    und keine SHA-Längenannahme greift.
    Für SHA-256-Repositories muss vor `actions/checkout` global
    `init.defaultObjectFormat=sha256` gesetzt werden.
+   Secret-Scans müssen ohne Enterprise-Lizenz ausführbar bleiben (OSS-Tooling).
 4. Merge nicht direkt nach `develop`; die erforderlichen CI-Prüfungen und das Review
    müssen erfolgreich sein.
 5. Über `develop` werden die Integrations- und Verifikationsprüfungen ausgeführt.

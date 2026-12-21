@@ -111,10 +111,23 @@ jobs:
           ref: ${{ github.event.pull_request.head.ref || github.ref }}
           fetch-depth: 0
 
+      - name: Install gitleaks (OSS CLI)
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="8.24.2"
+          curl -sSfL "https://github.com/gitleaks/gitleaks/releases/download/v${version}/gitleaks_${version}_linux_x64.tar.gz" -o gitleaks.tar.gz
+          tar -xzf gitleaks.tar.gz gitleaks
+          mkdir -p "$RUNNER_TEMP/bin"
+          mv gitleaks "$RUNNER_TEMP/bin/gitleaks"
+          chmod +x "$RUNNER_TEMP/bin/gitleaks"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+
       - name: Scan repository for secrets
-        uses: gitleaks/gitleaks-action@v2
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gitleaks git --source . --redact --verbose
 
   dotnet:
     name: Build and Tests
