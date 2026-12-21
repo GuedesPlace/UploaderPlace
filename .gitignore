@@ -1,0 +1,18 @@
+# Build output
+[Bb]in/
+[Oo]bj/
+
+# Visual Studio / VS Code
+.vs/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/tasks.json
+*.user
+*.suo
+
+# Test results
+TestResults/
+*.trx
+
+# Local configuration
+*.secrets.json
