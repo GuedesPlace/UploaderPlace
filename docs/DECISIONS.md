@@ -1,0 +1,89 @@
+# Architekturentscheidungen
+
+Dieses Register dokumentiert jede bindende Architekturentscheidung. Neue Einträge verwenden
+ID, Datum, Status, Kontext, Entscheidung, Konsequenzen und geprüfte Alternativen.
+
+## ADR-001 – Modularer Monolith
+
+**Entschieden:** Projektgrenzen Domain/Application/Infrastructure/Web in einer
+Deployment-Einheit. **Begründung:** geringe Betriebs- und Transaktionskomplexität auf einem
+Linux-Server. **Alternative:** Microservices (verworfener hoher Betriebsaufwand). **Folge:**
+Projektabhängigkeiten und Modulgrenzen werden durch Tests überwacht.
+
+## ADR-002 – Blazor Web App, Interactive Server
+
+Serverseitige Interaktivität hält Fach- und Autorisierungslogik auf dem Server und vermeidet
+eine separate öffentlich erreichbare SPA/API. **Alternativen:** WebAssembly (größere
+Client-Vertrauensfläche, Offline-State), klassische MVC (mehrfaches UI-Modell). **Folge:**
+Persistent WebSocket/HTTP-Verbindung, Circuit-Timeout und Lasttests sind erforderlich.
+
+## ADR-003 – Microsoft Fluent UI Blazor
+
+`Microsoft.FluentUI.AspNetCore.Components` 5.1.0 ist für Phase 11 geplant, weil sein
+stabiler NuGet-Release ein `net10.0`-Asset besitzt. `FluentV9` ist keine Blazor-Paketversion;
+es bezeichnet insbesondere die React-v9-Linie. Deshalb wird die aktuelle stabile Microsoft
+Fluent UI Blazor Bibliothek statt eines erfundenen `FluentV9`-Pakets genutzt. Vor Umsetzung
+wird NuGet erneut geprüft. Alternativ: Web Components direkt (mehr Integrationsaufwand) oder
+andere UI-Bibliotheken (verbindlich ausgeschlossen).
+
+## ADR-004 – Lokales ASP.NET Core Identity
+
+Keine externe Authentifizierung. Identity nutzt PostgreSQL/EF. **Konsequenz:** lokaler
+Identity-Betrieb, sichere Token-, Key- und Recovery-Prozesse werden Teil des Produkts.
+**Alternative:** externe IdP, explizit ausgeschlossen.
+
+## ADR-005 – Zwei MFA-Pfade
+
+Bevorzugter Pfad: Passkey mit Benutzerverifikation. Vollwertiger Alternativpfad:
+Passwort plus TOTP. Recovery Codes starten nur sichere Wiederherstellung. **Grund:** .NET
+10 implementiert Passkeys als primäre Authentisierung und nicht als Identity-2FA-Claim nach
+beliebiger Konvention. Deshalb darf der Passkeypfad nicht künstlich zusätzlich TOTP
+fordern, und Recovery darf kein direkter Dritter Pfad werden.
+
+## ADR-006 – PostgreSQL und lokale Dateien
+
+Metadaten in PostgreSQL, Binaries außerhalb des Webroots auf dem lokalen Dateisystem.
+Storage-Port ermöglicht späteren Austausch. **Alternative:** BLOBs in DB
+(größere/teure DB-Backups) oder Cloud (ausgeschlossen). Dateien erfordern getrennte
+Konsistenz-, Backup- und Löschlogik.
+
+## ADR-007 – Kalenderbasierte Retention
+
+Upload + sechs Kalendermonate ist die bindende maximale Lebenszeit. Ablauf ist unabhängig
+von Worker-Lauf eine Zugriffsinvariante. **Alternative:** 180 Tage (nicht deckungsgleich mit
+Kalendermonaten) verworfen. **Folge:** Monate und Backup-/Restore-Vorbereitung testen.
+
+## ADR-008 – Keine Container
+
+Direktes OS-Deployment, systemd/Nginx/PostgreSQL lokal. **Begründung:** verbindliche
+Betriebsanforderung und einfache Linux-Administration. **Alternative:** Container ausgeschlossen.
+
+## ADR-009 – Secure-by-default Deployment
+
+Idempotente, nicht-destruktive Skripte, Dienstbenutzer, Daten-/Key-Verzeichnis mit
+Minimalrechten, Loopback-Kestrel und geschütztes Secret-Handling. **Konsequenz:** Installation
+ist als Teil jeder funktionalen Abnahme prüfbar.
+
+## ADR-010 – Audit Append-only, redigiert
+
+Mutationstransaktionen erzeugen redigierte Auditereignisse. Logtexte dürfen keine Secrets
+oder Uploadinhalte enthalten. Eine Datenbank-Hashkette ist optional; sie ersetzt keine
+extern gesicherte Logablage.
+
+## Offene Entscheidungen
+
+Die Entscheidungen müssen vor der jeweils genannten Phase getroffen und hier protokolliert
+werden:
+
+1. Debian Stable vs. Ubuntu LTS, Zielrelease/Architektur (vor 12).
+2. Exakte Produktions-Uploadtypen, Einzel-/Mehrdatei und Maximalgröße (vor 07).
+3. Virusscanner sowie Verhalten bei Signatur-Update-/Scan-Ausfall (vor 07).
+4. At-rest-Dateiverschlüsselung via FS/Volume und Schlüsselverwaltung (vor 12/14).
+5. Exakte Session-Timeouts, Lockout-Grenzen und Audit-Aufbewahrung (vor 05/10).
+6. Resultatformat und ggf. gesetzliche Aufbewahrung abseits Rohdaten (vor 08).
+7. Backup-RPO/RTO, Retention-Dauer, Offsite und Vier-Augen-Verfahren (vor 14).
+8. Produktions-PostgreSQL-/Nginx-/Runtime-Minorversion und Fluent-UI-Neuprüfung (vor 12).
+9. Monitoring-Integration: journald-basiert ausreichend oder externer Collector? (vor 16)
+10. Ob Dateidownloads mit eng begrenzten kurzlebigen Zugriffstoken gestreamt werden, falls
+    Blazor kein direkter Stream passt; serverseitiger Kontrollpfad bleibt Pflicht (vor 11).
+

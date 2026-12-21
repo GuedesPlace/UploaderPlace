@@ -1,0 +1,31 @@
+# Projektfortschritt
+
+Zulässige Status: `NOT_STARTED`, `IN_PROGRESS`, `BLOCKED`, `COMPLETED`.
+
+| Phase | Status | Beginn | Abschluss | Ergebnis | Offene Punkte | Teststatus |
+|---|---|---:|---:|---|---|---|
+| 00 – Masterplan und Architektur | COMPLETED | 2026-12-21 | 2026-12-21 | Planungsdokumente, 17 Phasenspezifikationen und Entscheidungsregister erstellt und geprüft. | 10 Entscheidungen vor Umsetzung; siehe DECISIONS.md | Dokumentationsprüfung erfolgreich; kein Anwendungscode/keine Tests vorgesehen |
+| 01 – Solution und Projektstruktur | NOT_STARTED | – | – | – | – | nicht ausgeführt |
+| 02 – Datenbank und EF Core | NOT_STARTED | – | – | – | – | nicht ausgeführt |
+| 03 – Identity | NOT_STARTED | – | – | – | – | nicht ausgeführt |
+| 04 – Rollen und Berechtigungen | NOT_STARTED | – | – | – | – | nicht ausgeführt |
+| 05 – MFA und Passkeys | NOT_STARTED | – | – | – | – | nicht ausgeführt |
+| 06 – Benutzerregistrierung und Profile | NOT_STARTED | – | – | – | – | nicht ausgeführt |
+| 07 – Meldungen und Dateiupload | NOT_STARTED | – | – | – | – | nicht ausgeführt |
+| 08 – Resultatverwaltung | NOT_STARTED | – | – | – | – | nicht ausgeführt |
+| 09 – Automatische Datenlöschung | NOT_STARTED | – | – | – | – | nicht ausgeführt |
+| 10 – Audit-Logging | NOT_STARTED | – | – | – | – | nicht ausgeführt |
+| 11 – Blazor und Fluent UI | NOT_STARTED | – | – | – | – | nicht ausgeführt |
+| 12 – Linux-Installation | NOT_STARTED | – | – | – | – | nicht ausgeführt |
+| 13 – Nginx, systemd und TLS | NOT_STARTED | – | – | – | – | nicht ausgeführt |
+| 14 – Backup und Restore | NOT_STARTED | – | – | – | – | nicht ausgeführt |
+| 15 – Tests und Sicherheitsprüfung | NOT_STARTED | – | – | – | – | nicht ausgeführt |
+| 16 – Produktives Deployment und Abnahme | NOT_STARTED | – | – | – | – | nicht ausgeführt |
+
+## Änderungsregel
+
+Bei Phasenbeginn wird ausschließlich diese Phase auf `IN_PROGRESS`, Beginn und Auftrag
+eingetragen. Bei Blockade wird Ursache, Eigentümer, Auswirkung und nächste Aktion in
+„Offene Punkte“ dokumentiert. Abschluss verlangt `COMPLETED`, Abschlussdatum, konkretes
+Ergebnis, Teststatus mit Befehlen/Ergebnis und relevante Commit-/Build-Referenz. Nach jeder
+Phase ist zu stoppen und auf ausdrückliche Freigabe der nächsten zu warten.
