@@ -37,7 +37,8 @@ abzweigt. Die Bezeichnung folgt dem Schema `feature/phase-XX-kurzbeschreibung`.
 3. Führe bei Pushes und Pull Requests mindestens Build, relevante Tests,
    PostgreSQL-Integrationstests, Secret-Scan, Abhängigkeitsprüfung und CodeQL aus.
    In CI-Workflows muss `actions/checkout` im PR-Fall den Head-Kontext verwenden
-   (Head-Repository + Head-SHA), damit Re-Runs nicht von flüchtigen Merge-Refs abhängen.
+   (Head-Repository + Head-Ref), damit Re-Runs nicht von flüchtigen Merge-Refs abhängen
+   und keine SHA-Längenannahme greift.
 4. Merge nicht direkt nach `develop`; die erforderlichen CI-Prüfungen und das Review
    müssen erfolgreich sein.
 5. Über `develop` werden die Integrations- und Verifikationsprüfungen ausgeführt.
