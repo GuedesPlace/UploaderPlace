@@ -26,6 +26,9 @@ jobs:
       has_solution: ${{ steps.detect.outputs.has_solution }}
       solution: ${{ steps.detect.outputs.solution }}
     steps:
+      - name: Configure git object format
+        run: git config --global init.defaultObjectFormat sha256
+
       - uses: actions/checkout@v5
         with:
           repository: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
@@ -62,6 +65,9 @@ jobs:
     name: Documentation
     runs-on: ubuntu-latest
     steps:
+      - name: Configure git object format
+        run: git config --global init.defaultObjectFormat sha256
+
       - uses: actions/checkout@v5
         with:
           repository: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
@@ -96,6 +102,9 @@ jobs:
     name: Secret Scan
     runs-on: ubuntu-latest
     steps:
+      - name: Configure git object format
+        run: git config --global init.defaultObjectFormat sha256
+
       - uses: actions/checkout@v5
         with:
           repository: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
@@ -113,6 +122,9 @@ jobs:
     if: needs.preflight.outputs.has_solution == 'true'
     runs-on: ubuntu-latest
     steps:
+      - name: Configure git object format
+        run: git config --global init.defaultObjectFormat sha256
+
       - uses: actions/checkout@v5
         with:
           repository: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
@@ -145,6 +157,9 @@ jobs:
     if: github.event_name == 'pull_request' && needs.preflight.outputs.has_solution == 'true'
     runs-on: ubuntu-latest
     steps:
+      - name: Configure git object format
+        run: git config --global init.defaultObjectFormat sha256
+
       - uses: actions/checkout@v5
         with:
           repository: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
@@ -164,6 +179,9 @@ jobs:
       contents: read
       security-events: write
     steps:
+      - name: Configure git object format
+        run: git config --global init.defaultObjectFormat sha256
+
       - uses: actions/checkout@v5
         with:
           repository: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
