@@ -1,0 +1,104 @@
+# Datenbank und Persistenz
+
+## Entwurf
+
+PostgreSQL ist die einzige relationale Quelle. EF Core nutzt UTC-Zeitwerte, Migrationen,
+optimistische Nebenläufigkeit (`RowVersion`/entsprechendes PostgreSQL-Muster), Constraints
+und Indizes. `snake_case`-Namen sind zu entscheiden/konsequent zu verwenden. Identity
+`IdentitySchemaVersions.Version3` ist für .NET-10-Passkeys erforderlich.
+
+Die EF-Konfiguration verwendet die von Identity bereitgestellte Passkey-Persistenz
+(`IdentityUserPasskey<TKey>` über den zuständigen `IUserPasskeyStore<TUser>`). Daraus
+entsteht in der versionierten Migration die `AspNetUserPasskeys`-Tabelle bzw. der
+frameworkseitige, providerkompatible Tabellenname. Credential-Identifikator, serialisierte
+Passkeydaten, Benutzername/Anzeigehinweis und Referenz auf den Identity-Benutzer werden
+nicht in einer eigenen Tabelle dupliziert. Vor Anwendung ist die von der tatsächlich
+installierten .NET-10-Identity-Version erzeugte Modelkonfiguration in der Migration gegen
+die offizielle API zu prüfen.
+
+## Kernentitäten
+
+### `ApplicationUser`
+
+Identity-Konto plus interne Felder: Anzeigename, Aktivierungsstatus, `InvitedAt`,
+`ActivatedAt`, `DeactivatedAt`, begrenzter Administrationsgrund und MFA-Setup-Status.
+Passkey, TOTP und Recovery Codes bleiben in den Identity-Erweiterungen, nicht in Klartext.
+
+### `Invitation`
+
+`Id`, `UserId`, Token-Hash, `CreatedAtUtc`, `ExpiresAtUtc`, `UsedAtUtc`, Aussteller,
+widerrufener Status. Einmaliger Partial/uniquer Index und keine Roh-Token im Audit.
+
+### `Report` (Meldung)
+
+`Id`, Besitzer-`UserId`, `CreatedAtUtc`, `UpdatedAtUtc`, `ExpiresAtUtc`, Status
+(`Created`, `Uploaded`, `Processing`, `Completed`, `Expired`), Beschreibung, optional
+Verarbeitungsgrund, Row Version. `ExpiresAtUtc` ist nicht editierbar, wird aus erstem
+erfolgreichen Upload bestimmt und darf nicht durch Statuswechsel verlängert werden.
+
+### `UploadedFile`
+
+`Id` (zufällig), `ReportId`, Originalname nur zur Anzeige, sicherer interner Speicherpfad
+bzw. objektähnlicher Schlüssel, Länge, MIME-Kandidaten und validierter Medientyp,
+Content-Hash, Storage-/Scanstatus, `UploadedAtUtc`, Lösch- und Prüfstatus. Internes Pfadfeld
+darf nicht aus Nutzertext erzeugt werden. Ein Report kann in der ersten Version mehrere
+Dateien erlauben, sofern Limits und UI klar festgelegt sind.
+
+### `Result`
+
+`Id`, Titel, Inhalt/Metadaten, Status, `Created/Updated/Published/WithdrawnAtUtc`,
+Ersteller/letzter Admin, Row Version. Statusübergänge werden fachlich validiert. Resultate
+enthalten keine Kopie geschützter Rohdaten. Verweise auf Rohdateien sind verboten oder
+werden bei Ablauf unbrauchbar gemacht.
+
+### `ResultRecipient`
+
+Verbindung `ResultId` + `UserId`, zugeordnet durch ADMIN und Zeit. Unique Index; nur für
+aktive Benutzer veröffentlichen. Entfernen einer Zuordnung stoppt sofort den Zugriff.
+
+### `AuditEvent`
+
+Append-only `Id`, `OccurredAtUtc`, Actor, Aktion, Ressourcentyp/-ID, Ergebnis, Korrelations-
+ID und redigierte Kontextdaten. Rohinhalte/Secrets sind verboten. Optional Hashkette zur
+Manipulationserkennung, aber nicht als Schutz vor DB-Admin missverstehen.
+
+## Beziehungen und Constraints
+
+- `ApplicationUser 1:n Report`, `Report 1:n UploadedFile`.
+- `Result n:m ApplicationUser` über `ResultRecipient`.
+- Löschkaskaden nur dort, wo Retention sie atomar und absichtlich erwartet; Konten werden
+  wegen Auditnachweis eher deaktiviert als hart gelöscht.
+- `Report.ExpiresAtUtc` und Datei-Uploaddatum sind nicht null nach Upload; Status wird
+  eingeschränkt (`CHECK` oder Mapping).
+- `Invitation` nur einmal verwendbar; `ResultRecipient` eindeutig pro Paar.
+
+Indizes mindestens auf Report-Besitzer, ExpiresAt, Status/ExpiresAt für Worker,
+Datei/Report, Resultstatus und Empfänger. Query-Filter oder Repository-Guard verhindert
+Rückgabe abgelaufener Rohdaten. Ein zusätzlicher Defence-in-Depth-SQL-Check ist zu prüfen.
+
+## Migrationen und Umgebung
+
+EF-Core-Migrationen werden versioniert und in CI gegen leere PostgreSQL-Instanz geprüft.
+Deployments nehmen vor Appstart ein Backup, prüfen Datenbank, wenden Migrationen mit
+least-privilege-Migrationsbenutzer an und behalten die Vorgängerversion für Rollback.
+Produktionsmigrationen dürfen nicht automatisch veraltete Daten löschen. Destruktive
+Migrationen benötigen explizites Runbook und Freigabe.
+
+Die Laufzeitverbindung benutzt einen eigenen App-Benutzer ohne Superuser-/DDL-Rechte;
+Migration nutzt eine getrennte Berechtigung. Lokale DB, TLS für Remote-Verbindungen und
+starke Passphrasen sind Pflicht. Connection Strings werden nicht geloggt.
+
+## Retention in DB
+
+Bei Ablauf ist die erste Aktion: fachlichen Zugriff sperren. Danach Worker-Datei löschen,
+Metadaten löschen und Audit-Löschprotokoll als minimiertes Retention-Ereignis schreiben.
+Fehlgeschlagene Löschungen werden als Retry-Status geführt. Kein DB-Backup enthält Rohdaten
+länger als die Policy; dafür werden gestaffelte Backups zeitlich kontrolliert und bei
+Restore sofort neu bewertete/löschbare Daten importiert.
+
+## Tests
+
+Unit-Tests für Monatsaddition und Statusübergänge; PostgreSQL-Integrationstests für
+Constraints, Indizes, Migrationen, Ownership-Queries, Expiry, Nebenläufigkeit und
+Idempotenz. Produktionsnaher Testlauf muss PostgreSQL-Version und PostgreSQL-spezifische
+Semantik verwenden.

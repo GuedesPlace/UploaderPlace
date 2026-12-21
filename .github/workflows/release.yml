@@ -1,0 +1,131 @@
+name: Release
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-main
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Build and publish release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Configure git object format
+        run: git config --global init.defaultObjectFormat sha256
+
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Require production application
+        id: preflight
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t solutions < <(find . -maxdepth 2 -type f \( -name '*.sln' -o -name '*.slnx' \) -print)
+
+          if (( ${#solutions[@]} == 0 )); then
+            if grep -Eq '^\| 01 .* \| NOT_STARTED \|' docs/PROGRESS.md; then
+              echo "release_ready=false" >> "$GITHUB_OUTPUT"
+              echo "PHASE 01 is not started; no release is published."
+              exit 0
+            fi
+            echo "::error::PHASE 01 has started, but the .NET solution is missing."
+            exit 1
+          fi
+
+          if (( ${#solutions[@]} != 1 )); then
+            echo "::error::Expected exactly one .NET solution."
+            exit 1
+          fi
+
+          test -f src/Meldeplattform.Web/Meldeplattform.Web.csproj || {
+            echo "::error::The planned web project is missing."
+            exit 1
+          }
+
+          echo "release_ready=true" >> "$GITHUB_OUTPUT"
+          echo "solution=${solutions[0]}" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-dotnet@v4
+        if: steps.preflight.outputs.release_ready == 'true'
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Restore, build and test
+        if: steps.preflight.outputs.release_ready == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          dotnet restore "${{ steps.preflight.outputs.solution }}"
+          dotnet build "${{ steps.preflight.outputs.solution }}" --configuration Release --no-restore
+          dotnet test "${{ steps.preflight.outputs.solution }}" --configuration Release --no-build
+
+      - name: Publish native Linux application
+        if: steps.preflight.outputs.release_ready == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf release
+          mkdir -p release
+          dotnet publish src/Meldeplattform.Web/Meldeplattform.Web.csproj \
+            --configuration Release \
+            --self-contained false \
+            --no-build \
+            --output release/Meldeplattform
+
+      - name: Determine next semantic patch version
+        id: version
+        if: steps.preflight.outputs.release_ready == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          latest="$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' | sort -V | tail -n 1)"
+          if [[ -z "$latest" ]]; then
+            latest="v0.0.0"
+          fi
+
+          if [[ ! "$latest" =~ ^v([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
+            echo "::error::Latest release tag is not semantic: $latest"
+            exit 1
+          fi
+
+          next="v${BASH_REMATCH[1]}.${BASH_REMATCH[2]}.$((BASH_REMATCH[3] + 1))"
+          if git rev-parse -q --verify "refs/tags/$next" >/dev/null; then
+            echo "::error::Release tag already exists: $next"
+            exit 1
+          fi
+          echo "tag=$next" >> "$GITHUB_OUTPUT"
+
+      - name: Package and checksum
+        if: steps.preflight.outputs.release_ready == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="Meldeplattform-${{ steps.version.outputs.tag }}-linux-x64.tar.gz"
+          tar -C release -czf "$archive" Meldeplattform
+          sha256sum "$archive" > "$archive.sha256"
+
+      - name: Publish GitHub release
+        if: steps.preflight.outputs.release_ready == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="Meldeplattform-${{ steps.version.outputs.tag }}-linux-x64.tar.gz"
+          gh release create "${{ steps.version.outputs.tag }}" \
+            "$archive" \
+            "$archive.sha256" \
+            --title "${{ steps.version.outputs.tag }}" \
+            --generate-notes \
+            --target "${{ github.sha }}"
