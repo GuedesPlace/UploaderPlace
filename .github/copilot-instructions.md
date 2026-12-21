@@ -36,6 +36,8 @@ abzweigt. Die Bezeichnung folgt dem Schema `feature/phase-XX-kurzbeschreibung`.
 2. Erstelle für die Änderung einen Pull Request nach `develop`.
 3. Führe bei Pushes und Pull Requests mindestens Build, relevante Tests,
    PostgreSQL-Integrationstests, Secret-Scan, Abhängigkeitsprüfung und CodeQL aus.
+   In CI-Workflows muss `actions/checkout` im PR-Fall den Head-Kontext verwenden
+   (Head-Repository + Head-SHA), damit Re-Runs nicht von flüchtigen Merge-Refs abhängen.
 4. Merge nicht direkt nach `develop`; die erforderlichen CI-Prüfungen und das Review
    müssen erfolgreich sein.
 5. Über `develop` werden die Integrations- und Verifikationsprüfungen ausgeführt.
