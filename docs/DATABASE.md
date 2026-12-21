@@ -32,7 +32,7 @@ erfolgreichen Upload bestimmt und darf nicht durch Statuswechsel verlängert wer
 `Id` (zufällig), `ReportId`, Originalname nur zur Anzeige, sicherer interner Speicherpfad
 bzw. objektähnlicher Schlüssel, Länge, MIME-Kandidaten und validierter Medientyp,
 Content-Hash, Storage-/Scanstatus, `UploadedAtUtc`, Lösch- und Prüfstatus. Internes Pfadfeld
-darfnicht aus Nutzertext erzeugt werden. Ein Report kann in der ersten Version mehrere
+darf nicht aus Nutzertext erzeugt werden. Ein Report kann in der ersten Version mehrere
 Dateien erlauben, sofern Limits und UI klar festgelegt sind.
 
 ### `Result`

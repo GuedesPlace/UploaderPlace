@@ -26,6 +26,9 @@ Fluent UI Blazor Bibliothek statt eines erfundenen `FluentV9`-Pakets genutzt. Vo
 wird NuGet erneut geprüft. Alternativ: Web Components direkt (mehr Integrationsaufwand) oder
 andere UI-Bibliotheken (verbindlich ausgeschlossen).
 
+Quellenstand 2026-12-21: <https://www.nuget.org/packages/Microsoft.FluentUI.AspNetCore.Components>
+und <https://github.com/microsoft/fluentui-blazor>.
+
 ## ADR-004 – Lokales ASP.NET Core Identity
 
 Keine externe Authentifizierung. Identity nutzt PostgreSQL/EF. **Konsequenz:** lokaler

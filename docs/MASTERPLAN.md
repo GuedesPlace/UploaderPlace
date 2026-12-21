@@ -41,6 +41,10 @@ zu prüfen; Aktualisierung statt Erfindung weiterer Versionsnummern ist Pflicht.
 Bibliothek wird als einzige Komponentenbibliothek eingesetzt und mit V9-nahem Fluent
 Design genutzt. Bootstrap, MudBlazor oder Radzen sind verboten.
 
+Prüfquellen der Planung: [offizielles Fluent-UI-Blazor-Repository](https://github.com/microsoft/fluentui-blazor),
+[NuGet-Paket](https://www.nuget.org/packages/Microsoft.FluentUI.AspNetCore.Components)
+und [Microsoft-Dokumentation zu ASP.NET Core Identity und Passkeys](https://learn.microsoft.com/aspnet/core/security/authentication/passkeys/).
+
 ## 3. Architektur
 
 Ein modularer Monolith trennt Abhängigkeiten in Domain, Application, Infrastructure und
