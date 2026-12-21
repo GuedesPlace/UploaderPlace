@@ -127,7 +127,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          gitleaks git --source . --redact --verbose
+          gitleaks git --redact --verbose .
 
   dotnet:
     name: Build and Tests
