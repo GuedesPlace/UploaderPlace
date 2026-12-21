@@ -27,6 +27,28 @@ Halte dich an die festgelegte Architektur:
 
 Arbeite schrittweise.
 
+## Branch-, CI- und Releaseprozess
+
+Verwende für jede Implementierungsphase eine eigene Feature-Branch, die von `develop`
+abzweigt. Die Bezeichnung folgt dem Schema `feature/phase-XX-kurzbeschreibung`.
+
+1. Implementiere auf dieser Branch ausschliesslich die angegebene Phase.
+2. Erstelle für die Änderung einen Pull Request nach `develop`.
+3. Führe bei Pushes und Pull Requests mindestens Build, relevante Tests,
+   PostgreSQL-Integrationstests, Secret-Scan, Abhängigkeitsprüfung und CodeQL aus.
+4. Merge nicht direkt nach `develop`; die erforderlichen CI-Prüfungen und das Review
+   müssen erfolgreich sein.
+5. Über `develop` werden die Integrations- und Verifikationsprüfungen ausgeführt.
+6. Nach erfolgreicher Verifikation wird ein separater Pull Request von `develop` nach
+   `main` erstellt. Änderungen an `main` erfolgen ausschliesslich über diesen Prozess.
+7. Nach dem Merge nach `main` wird über GitHub Actions eine semantische Version
+   `vMAJOR.MINOR.PATCH`, ein GitHub Release sowie das geprüfte Linux-Artefakt mit
+   SHA-256-Prüfsumme erstellt.
+
+Produktive Secrets dürfen nicht im Repository oder in Workflow-Ausgaben stehen. Container-
+oder OCI-Artefakte sind nicht Teil des Releaseprozesses. Beginne erst nach dem Abschluss
+und der Freigabe einer Phase mit der nächsten.
+
 Nach der Implementierung:
 
 1. Kompiliere die Solution.
