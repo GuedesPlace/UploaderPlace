@@ -1,0 +1,19 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Check development prerequisites",
+      "type": "shell",
+      "command": "\"${workspaceFolder}/scripts/setup-dev.sh\"",
+      "inAgents": true,
+      "problemMatcher": []
+    },
+    {
+      "label": "Create pull request to develop",
+      "type": "shell",
+      "command": "\"${workspaceFolder}/scripts/create-pr.sh\"",
+      "inAgents": true,
+      "problemMatcher": []
+    }
+  ]
+}

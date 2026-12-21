@@ -4,7 +4,9 @@
 
 # Visual Studio / VS Code
 .vs/
-.vscode/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/tasks.json
 *.user
 *.suo
 

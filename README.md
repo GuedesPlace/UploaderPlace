@@ -22,6 +22,7 @@ Phasen implementiert.
 - [Betrieb](docs/OPERATIONS.md)
 - [Architekturentscheidungen](docs/DECISIONS.md)
 - [Projektfortschritt](docs/PROGRESS.md)
+- [Entwicklungsarbeitsplatz](docs/DEVELOPMENT.md)
 - [Implementierungsphasen](docs/phases/)
 
 Vor Arbeiten an einer Phase sind zusätzlich der Masterplan, die Architektur-, Sicherheits-,
