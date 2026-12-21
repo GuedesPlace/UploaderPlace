@@ -1,0 +1,195 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - develop
+      - main
+      - "feature/phase-*"
+  pull_request:
+    branches:
+      - develop
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  preflight:
+    name: Preflight
+    runs-on: ubuntu-latest
+    outputs:
+      has_solution: ${{ steps.detect.outputs.has_solution }}
+      solution: ${{ steps.detect.outputs.solution }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Detect solution and validate phase state
+        id: detect
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t solutions < <(find . -maxdepth 2 -type f \( -name '*.sln' -o -name '*.slnx' \) -print)
+
+          if (( ${#solutions[@]} > 1 )); then
+            echo "::error::Expected at most one .NET solution, found ${#solutions[@]}."
+            exit 1
+          fi
+
+          if (( ${#solutions[@]} == 0 )); then
+            if ! grep -Eq '^\| 01 .* \| NOT_STARTED \|' docs/PROGRESS.md; then
+              echo "::error::No .NET solution found, but PHASE 01 is no longer NOT_STARTED."
+              exit 1
+            fi
+            echo "has_solution=false" >> "$GITHUB_OUTPUT"
+            echo "solution=" >> "$GITHUB_OUTPUT"
+            echo "PHASE 00 documentation-only validation."
+            exit 0
+          fi
+
+          echo "has_solution=true" >> "$GITHUB_OUTPUT"
+          echo "solution=${solutions[0]}" >> "$GITHUB_OUTPUT"
+          echo "Using ${solutions[0]}"
+
+  documentation:
+    name: Documentation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate required planning files
+        shell: bash
+        run: |
+          set -euo pipefail
+          required=(
+            docs/MASTERPLAN.md
+            docs/ARCHITECTURE.md
+            docs/SECURITY.md
+            docs/DECISIONS.md
+            docs/PROGRESS.md
+            .github/copilot-instructions.md
+          )
+          for file in "${required[@]}"; do
+            test -s "$file" || {
+              echo "::error::Missing or empty required file: $file"
+              exit 1
+            }
+          done
+
+          count="$(find docs/phases -maxdepth 1 -type f -name 'PHASE-*.md' | wc -l)"
+          test "$count" -eq 17 || {
+            echo "::error::Expected 17 phase specifications, found $count."
+            exit 1
+          }
+
+  secret-scan:
+    name: Secret Scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Scan repository for secrets
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  dotnet:
+    name: Build and Tests
+    needs: preflight
+    if: needs.preflight.outputs.has_solution == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Restore
+        run: dotnet restore "${{ needs.preflight.outputs.solution }}"
+
+      - name: Build
+        run: dotnet build "${{ needs.preflight.outputs.solution }}" --configuration Release --no-restore
+
+      - name: Test
+        run: dotnet test "${{ needs.preflight.outputs.solution }}" --configuration Release --no-build --logger "trx;LogFilePrefix=test-results"
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: "**/TestResults/*.trx"
+          if-no-files-found: warn
+
+  dependency-review:
+    name: Dependency Review
+    needs: preflight
+    if: github.event_name == 'pull_request' && needs.preflight.outputs.has_solution == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/dependency-review-action@v4
+        with:
+          fail-on-severity: high
+          comment-summary-in-pr: always
+
+  codeql:
+    name: CodeQL
+    needs: preflight
+    if: needs.preflight.outputs.has_solution == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - uses: github/codeql-action/init@v3
+        with:
+          languages: csharp
+
+      - name: Build for analysis
+        run: |
+          dotnet restore "${{ needs.preflight.outputs.solution }}"
+          dotnet build "${{ needs.preflight.outputs.solution }}" --configuration Release --no-restore
+
+      - uses: github/codeql-action/analyze@v3
+
+  gate:
+    name: Gate
+    if: always()
+    needs:
+      - preflight
+      - documentation
+      - secret-scan
+      - dotnet
+      - dependency-review
+      - codeql
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require successful checks
+        if: >-
+          needs.preflight.result != 'success' ||
+          needs.documentation.result != 'success' ||
+          needs.secret-scan.result != 'success' ||
+          (needs.dotnet.result != 'success' && needs.dotnet.result != 'skipped') ||
+          (needs.dependency-review.result != 'success' && needs.dependency-review.result != 'skipped') ||
+          (needs.codeql.result != 'success' && needs.codeql.result != 'skipped')
+        run: |
+          echo "::error::One or more required CI jobs failed or were cancelled."
+          exit 1
+
+      - name: Confirm successful checks
+        run: echo "All required CI checks passed."

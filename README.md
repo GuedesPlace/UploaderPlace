@@ -26,7 +26,7 @@ Anwendungsimplementierung beginnt erst nach ausdrücklicher Freigabe von PHASE 0
 Vor Arbeiten an einer Phase sind zusätzlich der Masterplan, die Architektur-, Sicherheits-,
 Entscheidungs- und Fortschrittsdokumente sowie die passende Datei
 `docs/phases/PHASE-XX.md` vollständig zu lesen. Verbindliche Regeln für Copilot stehen in
-[`copilot-instructions.md`](copilot-instructions.md).
+[`copilot-instructions.md`](.github/copilot-instructions.md).
 
 ## Lokaler Build
 
@@ -74,6 +74,13 @@ feature/phase-XX-kurzbeschreibung -> develop -> Pull Request -> main -> GitHub R
 obligatorisch, erforderliche Statusprüfungen erfolgreich, Review vor Merge und keine
 direkten Pushes. Fehlgeschlagene Checks oder nicht erfüllte Akzeptanzkriterien verhindern
 den Merge.
+
+Die Workflows liegen unter `.github/workflows/ci.yml` und
+`.github/workflows/release.yml`. Die CI-Prüfung darf während PHASE 00 ohne vorhandene
+Solution nur dann erfolgreich enden, wenn PHASE 01 in `docs/PROGRESS.md` weiterhin
+`NOT_STARTED` ist. Mit Beginn von PHASE 01 werden Build, Tests, Dependency Review und
+CodeQL verbindlich. Der Release-Workflow veröffentlicht ebenfalls erst ab Vorhandensein
+der .NET-Solution und erhöht die Patch-Version der letzten semantischen Release-Version.
 
 ## Phasenfortschritt
 
