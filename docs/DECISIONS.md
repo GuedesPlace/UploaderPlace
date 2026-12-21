@@ -83,6 +83,18 @@ aktivieren und eine künstliche SHA-1-Konvention erzwingen (verworfen). **Folge:
 Builds bleiben unabhängig von Quellcode-Metadaten; zukünftige Toolketten müssen SHA-256-
 kompatibles SourceLink und deterministische Revision-Metadaten ausdrücklich prüfen.
 
+## ADR-012 – EF Core und PostgreSQL in der Infrastructure
+
+**Entschieden:** Npgsql + EF Core 10 bilden den einzigen relationalen Datenzugriff.
+**Begründung:** Das Technologiegerüst verlangt PostgreSQL, EF-Migrationen und
+provider-spezifische Semantik. Domain und Application bleiben frameworkfrei; die
+Provider-Abhängigkeit liegt ausschließlich in Infrastructure.
+**Alternative:** PostgreSQL direkt via Npgsql oder ein alternatives ORM (verworfen wegen
+fehlender Migration- und Modellierungsintegration).
+**Folge:** CI verwendet einen PostgreSQL-Service für Migration und Integrationstests.
+Produktcontainer werden nicht eingeführt. Laufzeit- und Migrationverbindungen bleiben
+separat konfiguriert.
+
 ## Offene Entscheidungen
 
 Die Entscheidungen müssen vor der jeweils genannten Phase getroffen und hier protokolliert
