@@ -88,4 +88,3 @@ RACI wird vor Phase 16 benannt: Plattformbetrieb (OS/Runtime/Proxy), Datenbankbe
 Anwendungssupport, Security/Incident, Datenschutz/Retention und Administratoren.
 Vier-Augen-Prinzip gilt für Recovery, Kontowiederherstellung, Backup-Entfernung und
 Produktionsfreigabe soweit organisatorisch möglich.
-

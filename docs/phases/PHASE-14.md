@@ -47,4 +47,3 @@ Backup manifestiert Version/Hash/Zeit; Monitoring und Runbook vollständig.
 
 Inkonsistenz DB/File, Keyverlust, Restore bringt abgelaufene Daten zurück, RTO überschritten.
 **Komplexität: XL.**
-

@@ -134,4 +134,3 @@ Berechtigungsfehler.
 Updates von OS, Runtime, PostgreSQL und Nginx erfolgen geprüft und zeitnah. Skripte
 `install.sh`, `update.sh`, `backup.sh`, `restore.sh`, Unit-Datei und `nginx.conf` werden
 erst in den vorgesehenen Phasen erzeugt und per Shellcheck/Integrationstest validiert.
-

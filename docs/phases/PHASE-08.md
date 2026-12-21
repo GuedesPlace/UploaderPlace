@@ -46,4 +46,3 @@ Rückzug sofort wirksam; Resultate enthalten/verlängern keine geschützten Rohd
 ## Risiken
 
 Versehentliche Datenkopie, falsche Multi-Empfängerlogik, Timing/Cache-Leaks. **Komplexität: L.**
-

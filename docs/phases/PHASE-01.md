@@ -48,4 +48,3 @@ keine Fachlogik; Progress/Entscheidungen aktualisiert.
 ## Risiken
 
 Nicht kompatible SDK-/Paketkombination, versehentliche Frameworkkopplung. **Komplexität: S.**
-

@@ -89,4 +89,3 @@ werden:
 9. Monitoring-Integration: journald-basiert ausreichend oder externer Collector? (vor 16)
 10. Ob Dateidownloads mit eng begrenzten kurzlebigen Zugriffstoken gestreamt werden, falls
     Blazor kein direkter Stream passt; serverseitiger Kontrollpfad bleibt Pflicht (vor 11).
-

@@ -50,4 +50,3 @@ scheitert sicher; Release kann ohne manueller Quelländerung aktualisiert werden
 
 OS-Paketdrift, Paketquellen-Manipulation, defekter Rollback, versteckte Nicht-Idempotenz.
 **Komplexität: XL.**
-

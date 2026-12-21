@@ -112,4 +112,3 @@ ohne den Fachkern zu ändern. Microservices, Cloud-Identity, öffentliche APIs, 
 Streaming und Container sind Nichtziele. Interaktive Blazor-Verbindungen müssen für
 gewünschte Lastgrenzen getestet und bei Bedarf horizontal skaliert werden; hierfür sind
 Data-Protection- und Session-Persistenz früh kompatibel zu gestalten.
-

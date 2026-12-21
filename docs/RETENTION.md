@@ -80,4 +80,3 @@ partielle Löschung, Wiederholung, Worker-Restart, fehlende Datei, Datenbankfehl
 gleichzeitige Downloads. Restore-Test setzt absichtlich abgelaufene Daten ein und prüft,
 dass der Dienst sie nicht bereitstellt und der Worker sie entfernt. Operativ werden
 monatlich Ablaufbericht, Backup-Alter und Lösch-Fehler überwacht; vierteljährlich Restore.
-

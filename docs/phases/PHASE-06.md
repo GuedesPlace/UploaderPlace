@@ -48,4 +48,3 @@ manuelle Übergabe funktioniert ohne E-Mail; alle Mutation/Audit-Hooks vorbereit
 ## Risiken
 
 Tokenweitergabe, Enumeration, Administrations-Single-Point-of-Failure. **Komplexität: L.**
-

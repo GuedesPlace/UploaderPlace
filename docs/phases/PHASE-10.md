@@ -47,4 +47,3 @@ ist nur berechtigten Admins sichtbar und regelmäßig lösch-/aufbewahrbar.
 
 Logvolumen/PII, Übertragungsverlust, falsche Sicherheit durch manipulierbare DB-Audits.
 **Komplexität: L.**
-

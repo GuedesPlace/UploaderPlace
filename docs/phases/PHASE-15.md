@@ -47,4 +47,3 @@ bekannte mittlere/niedrige Risiken bewertet; Release artefakt/hash und Testberic
 ## Risiken
 
 False confidence, unzureichende E2E-Umgebung, Scannerblindheit. **Komplexität: XL.**
-

@@ -49,4 +49,3 @@ im Webroot; Ablauf wird ab Upload zuverlässig gesetzt; Defekte Uploads werden n
 ## Risiken
 
 Malware, Speicher-/Inodesperre, große Requests, File/DB-Konsistenz. **Komplexität: XL.**
-

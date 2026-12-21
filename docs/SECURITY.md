@@ -107,4 +107,3 @@ gespeichert.
 Vor Phase 16 erfolgen Threat-Model-Review, Abhängigkeits-/Secret-/SAST-/CodeQL-Prüfung,
 Penetrationstest relevanter Auth-/Upload-/IDOR-Pfade und dokumentierte Behebung. Risiken,
 die nicht beseitigt werden, benötigen bewusste Annahme mit Eigentümer und Ablaufdatum.
-

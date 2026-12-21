@@ -47,4 +47,3 @@ keine Rohdatei/Metadaten zurück; Fehler werden sichtbar und alarmierbar.
 ## Risiken
 
 Partielle Löschung, Race mit Upload/Download, Uhr-/Zeitzonenfehler. **Komplexität: XL.**
-

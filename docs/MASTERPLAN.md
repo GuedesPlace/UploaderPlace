@@ -163,4 +163,3 @@ Bei nicht-umsetzbaren Werkzeugtests gilt `BLOCKED`, nie stillschweigendes Übers
 PHASE 00 ist abgeschlossen, sobald alle acht Fachpläne, alle 17 Phasendateien und
 `PROGRESS.md` vorhanden, quergelesen und gegen die Anforderungen geprüft sind. Sämtliche
 Implementierungsphasen bleiben `NOT_STARTED`. Aktueller Stand: [`PROGRESS.md`](PROGRESS.md).
-

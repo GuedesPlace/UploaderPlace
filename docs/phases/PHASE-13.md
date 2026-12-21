@@ -48,4 +48,3 @@ Security-Header und Erneuerung funktionieren; Logs im Journal.
 
 Falsches Forwarded-Trust, TLS-Unterbrechung, zu enger systemd-Sandbox, Circuit-Timeout.
 **Komplexität: XL.**
-

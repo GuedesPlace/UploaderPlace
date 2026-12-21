@@ -7,13 +7,14 @@ Recovery und sichere Sessions realisieren.
 
 ## Anforderungen
 
-.NET-10 Identity Passkey-APIs, TOTP/QR, Recovery Codes, MFA-Registrierungs-/Reauth-Flows,
-Brute-Force-Schutz, Session-Zeitout, bevorzugte Admin-Passkeys. Passkey ist primäre
+.NET-10 Identity Passkey-APIs und `IUserPasskeyStore<TUser>`, TOTP/QR, Recovery Codes,
+MFA-Registrierungs-/Reauth-Flows, Brute-Force-Schutz, Session-Zeitout, bevorzugte Admin-Passkeys. Passkey ist primäre
 phishingresistente Authentisierung; TOTP ergänzt Passwort. Recovery meldet allein nicht an.
 
 ## Voraussetzungen / Abhängigkeiten
 
-03–04; HTTPS-fähige Domain für WebAuthn; Identity Schema v3; Passkey-RP-ID/Origin-Entscheid.
+03–04; HTTPS-fähige Domain für WebAuthn; `IdentitySchemaVersions.Version3` und
+`AspNetUserPasskeys`-Migration; Passkey-RP-ID/Origin-Entscheid.
 
 ## Arbeitsschritte
 

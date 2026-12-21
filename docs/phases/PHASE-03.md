@@ -7,8 +7,8 @@ einrichten; noch keine Freischaltungs-UI.
 
 ## Anforderungen
 
-Identity mit PostgreSQL EF Store, Identity Schema v3 für Passkeys, starke Hash-/Lockout-/
-Tokenprovider-Defaults, `SignInManager`, Data Protection, sichere Cookies, begrenzte
+Identity mit PostgreSQL EF Store, `IdentitySchemaVersions.Version3` für Passkeys, starke
+Hash-/Lockout-/Tokenprovider-Defaults, `SignInManager`, Data Protection, sichere Cookies, begrenzte
 Benutzerfelder, keine externe Registrierung/IdP.
 
 ## Voraussetzungen / Abhängigkeiten
@@ -17,7 +17,7 @@ Benutzerfelder, keine externe Registrierung/IdP.
 
 ## Arbeitsschritte
 
-1. `ApplicationUser`/Rollen und Identity-Schema migrieren.
+1. `ApplicationUser`/Rollen, `IdentityUserPasskey<TKey>` und Identity-Schema migrieren.
 2. `AddIdentity`/Cookie/DataProtection mit validierter Umgebung konfigurieren.
 3. Systemstart bei fehlerhaften Keys/Connection fehlschlagen lassen.
 4. Interne Login-/Logout-/Lockout-Use-Cases anlegen.
@@ -47,4 +47,3 @@ Policies/MFA freigeschaltet produktiv genutzt werden; Security-Checks grün.
 
 Fehlkonfigurierte Cookie-Sitzung, Identity-Schemaabweichung, Bootstrap-Backdoor.
 **Komplexität: L.**
-

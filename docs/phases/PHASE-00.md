@@ -47,4 +47,3 @@ keine Implementierungs-/Deployänderung.
 ## Risiken
 
 Zukünftige Paket-/Patchänderungen und unentschiedene Betriebsparameter. **Komplexität: M.**
-

@@ -48,4 +48,3 @@ decken IDOR; kein „nur UI ausgeblendet“-Pfad.
 ## Risiken
 
 Policy-Doppelung und versäumte neue Endpunkte. **Komplexität: L.**
-

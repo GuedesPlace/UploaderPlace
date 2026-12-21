@@ -5,7 +5,16 @@
 PostgreSQL ist die einzige relationale Quelle. EF Core nutzt UTC-Zeitwerte, Migrationen,
 optimistische Nebenläufigkeit (`RowVersion`/entsprechendes PostgreSQL-Muster), Constraints
 und Indizes. `snake_case`-Namen sind zu entscheiden/konsequent zu verwenden. Identity
-Schema Version 3 ist für .NET-10-Passkeys erforderlich.
+`IdentitySchemaVersions.Version3` ist für .NET-10-Passkeys erforderlich.
+
+Die EF-Konfiguration verwendet die von Identity bereitgestellte Passkey-Persistenz
+(`IdentityUserPasskey<TKey>` über den zuständigen `IUserPasskeyStore<TUser>`). Daraus
+entsteht in der versionierten Migration die `AspNetUserPasskeys`-Tabelle bzw. der
+frameworkseitige, providerkompatible Tabellenname. Credential-Identifikator, serialisierte
+Passkeydaten, Benutzername/Anzeigehinweis und Referenz auf den Identity-Benutzer werden
+nicht in einer eigenen Tabelle dupliziert. Vor Anwendung ist die von der tatsächlich
+installierten .NET-10-Identity-Version erzeugte Modelkonfiguration in der Migration gegen
+die offizielle API zu prüfen.
 
 ## Kernentitäten
 
@@ -93,4 +102,3 @@ Unit-Tests für Monatsaddition und Statusübergänge; PostgreSQL-Integrationstes
 Constraints, Indizes, Migrationen, Ownership-Queries, Expiry, Nebenläufigkeit und
 Idempotenz. Produktionsnaher Testlauf muss PostgreSQL-Version und PostgreSQL-spezifische
 Semantik verwenden.
-
