@@ -5,7 +5,7 @@ Zulässige Status: `NOT_STARTED`, `IN_PROGRESS`, `BLOCKED`, `COMPLETED`.
 | Phase | Status | Beginn | Abschluss | Ergebnis | Offene Punkte | Teststatus |
 |---|---|---:|---:|---|---|---|
 | 00 – Masterplan und Architektur | COMPLETED | 2026-12-21 | 2026-12-21 | Planungsdokumente, 17 Phasenspezifikationen und Entscheidungsregister erstellt und geprüft. | 10 Entscheidungen vor Umsetzung; siehe DECISIONS.md | Dokumentationsprüfung erfolgreich; kein Anwendungscode/keine Tests vorgesehen |
-| 01 – Solution und Projektstruktur | NOT_STARTED | – | – | – | – | nicht ausgeführt |
+| 01 – Solution und Projektstruktur | COMPLETED | 2026-12-21 | 2026-12-21 | .NET-10-Solution mit vier modularen src-Projekten, zwei Testprojekten, zentraler Paketverwaltung, Architekturtests und Web-Smoketest erstellt. | Keine offenen fachlichen Entscheidungen für die Projektstruktur. | `dotnet restore Meldeplattform.slnx`, `dotnet build Meldeplattform.slnx --configuration Release --no-restore` und `dotnet test Meldeplattform.slnx --configuration Release --no-build`: erfolgreich, 5 Tests; Gitleaks OSS: keine Leaks |
 | 02 – Datenbank und EF Core | NOT_STARTED | – | – | – | – | nicht ausgeführt |
 | 03 – Identity | NOT_STARTED | – | – | – | – | nicht ausgeführt |
 | 04 – Rollen und Berechtigungen | NOT_STARTED | – | – | – | – | nicht ausgeführt |

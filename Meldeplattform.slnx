@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Meldeplattform.Application/Meldeplattform.Application.csproj" />
+    <Project Path="src/Meldeplattform.Domain/Meldeplattform.Domain.csproj" />
+    <Project Path="src/Meldeplattform.Infrastructure/Meldeplattform.Infrastructure.csproj" />
+    <Project Path="src/Meldeplattform.Web/Meldeplattform.Web.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Meldeplattform.IntegrationTests/Meldeplattform.IntegrationTests.csproj" />
+    <Project Path="tests/Meldeplattform.UnitTests/Meldeplattform.UnitTests.csproj" />
+  </Folder>
+</Solution>

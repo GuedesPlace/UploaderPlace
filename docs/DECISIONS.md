@@ -73,6 +73,16 @@ Mutationstransaktionen erzeugen redigierte Auditereignisse. Logtexte dürfen kei
 oder Uploadinhalte enthalten. Eine Datenbank-Hashkette ist optional; sie ersetzt keine
 extern gesicherte Logablage.
 
+## ADR-011 – SourceLink für SHA-256-Repositories deaktiviert
+
+**Entschieden:** `EnableSourceLink` und `PublishRepositoryUrl` bleiben in
+`Directory.Build.props` deaktiviert. **Kontext:** Das Repository verwendet
+SHA-256-Object-IDs (64 Zeichen), während das vorhandene Microsoft.SourceLink-GitHub-Target
+commithashspezifisch eine 40-Zeichen-SHA-1-Annahme trifft. **Alternative:** SourceLink
+aktivieren und eine künstliche SHA-1-Konvention erzwingen (verworfen). **Folge:** Release-
+Builds bleiben unabhängig von Quellcode-Metadaten; zukünftige Toolketten müssen SHA-256-
+kompatibles SourceLink und deterministische Revision-Metadaten ausdrücklich prüfen.
+
 ## Offene Entscheidungen
 
 Die Entscheidungen müssen vor der jeweils genannten Phase getroffen und hier protokolliert

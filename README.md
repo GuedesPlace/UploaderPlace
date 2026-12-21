@@ -7,8 +7,9 @@ Identity-Provider und ohne Container direkt unter Debian Stable oder Ubuntu Serv
 mit .NET 10, PostgreSQL, Nginx und systemd betrieben.
 
 Der verbindliche Projektumfang, die Architektur und die Sicherheitsanforderungen sind im
-Planungsverzeichnis dokumentiert. Das Projekt befindet sich aktuell in PHASE 00; die
-Anwendungsimplementierung beginnt erst nach ausdrücklicher Freigabe von PHASE 01.
+Planungsverzeichnis dokumentiert. Das Projekt befindet sich aktuell in der Umsetzung von
+PHASE 01 (Solution und Projektstruktur); Fachfunktionen werden erst in den folgenden
+Phasen implementiert.
 
 ## Dokumentation
 
@@ -28,10 +29,24 @@ Entscheidungs- und Fortschrittsdokumente sowie die passende Datei
 `docs/phases/PHASE-XX.md` vollständig zu lesen. Verbindliche Regeln für Copilot stehen in
 [`copilot-instructions.md`](.github/copilot-instructions.md).
 
+## Projektstruktur
+
+```text
+src/
+  Meldeplattform.Domain/
+  Meldeplattform.Application/
+  Meldeplattform.Infrastructure/
+  Meldeplattform.Web/
+tests/
+  Meldeplattform.UnitTests/
+  Meldeplattform.IntegrationTests/
+```
+
+Die Abhängigkeitsrichtung ist `Web -> Infrastructure -> Application -> Domain`.
+
 ## Lokaler Build
 
-In PHASE 00 existiert noch keine .NET-Solution. Es gibt deshalb noch keinen
-Anwendungs-Build auszuführen. Ab PHASE 01 wird das Projekt mit dem .NET 10 SDK gebaut:
+Die Solution wird mit dem .NET 10 SDK gebaut und getestet:
 
 ```bash
 dotnet restore
