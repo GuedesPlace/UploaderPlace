@@ -56,7 +56,7 @@ jobs:
           echo "release_ready=true" >> "$GITHUB_OUTPUT"
           echo "solution=${solutions[0]}" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v5
         if: steps.preflight.outputs.release_ready == 'true'
         with:
           dotnet-version: "10.0.x"
