@@ -97,6 +97,19 @@ separat konfiguriert. Referenzbeziehungen bleiben standardmäßig auf `DeleteBeh
 damit Löschungen keine unbeabsichtigten Kaskaden bei sicherheitsrelevanten Daten (z. B.
 Empfängerzuordnungen und Upload-Metadaten) auslösen.
 
+## ADR-013 – Lokale Identity mit Passkey-Schema Version 3
+
+**Entschieden:** Phase 3 verwendet einen GUID-basierten `ApplicationUser` mit dem
+PostgreSQL-Identity-Store, `IdentitySchemaVersions.Version3`, `SignInManager`,
+Security-Stamp-Revalidation und persistenten Data-Protection-Schlüsseln.
+**Begründung:** Diese Konfiguration bildet die lokale .NET-10-Identity mit Vorbereitungs-
+unterstützung für Passkeys ab, ohne Rollen, MFA oder Freischaltung vorzuwegnehmen.
+**Alternativen:** Externe IdPs oder Identity-Tabellen außerhalb von EF (verworfener
+Verstoß gegen lokale Identität bzw. Migration-/Store-Integration).
+**Folge:** Der Bootstrap-Admin wird nur über explizite Konfiguration und ein externes
+Einmal-Secret erstellt und bleibt `IsActive=false`. Rollen- und MFA-Pflichten werden erst
+nach Abschluss von Phase 4 bzw. Phase 5 produktiv freigeschaltet.
+
 ## Offene Entscheidungen
 
 Die Entscheidungen müssen vor der jeweils genannten Phase getroffen und hier protokolliert

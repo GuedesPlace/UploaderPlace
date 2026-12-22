@@ -1,10 +1,22 @@
 using Meldeplattform.Application.Persistence;
 using Meldeplattform.Domain;
+using Meldeplattform.Infrastructure.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 
 namespace Meldeplattform.Infrastructure.Persistence;
 
-public sealed class ApplicationDbContext : DbContext, IUnitOfWork
+public sealed class ApplicationDbContext : IdentityDbContext<
+    ApplicationUser,
+    IdentityRole<Guid>,
+    Guid,
+    IdentityUserClaim<Guid>,
+    IdentityUserRole<Guid>,
+    IdentityUserLogin<Guid>,
+    IdentityRoleClaim<Guid>,
+    IdentityUserToken<Guid>,
+    IdentityUserPasskey<Guid>>, IUnitOfWork
 {
     public ApplicationDbContext(DbContextOptions<ApplicationDbContext> options)
         : base(options)
@@ -20,7 +32,33 @@ public sealed class ApplicationDbContext : DbContext, IUnitOfWork
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
-        modelBuilder.ApplyConfigurationsFromAssembly(typeof(ApplicationDbContext).Assembly);
         base.OnModelCreating(modelBuilder);
+        modelBuilder.Entity<IdentityUserPasskey<Guid>>(passkey =>
+        {
+            passkey.ToTable("AspNetUserPasskeys");
+            passkey.HasKey(item => item.CredentialId);
+            passkey.Property(item => item.CredentialId).IsRequired();
+            passkey.Property(item => item.UserId).IsRequired();
+
+            passkey.OwnsOne(item => item.Data, data =>
+            {
+                data.Property(item => item.PublicKey).IsRequired();
+                data.Property(item => item.Name).IsRequired();
+                data.Property(item => item.CreatedAt).IsRequired();
+                data.Property(item => item.SignCount).IsRequired();
+                data.Property(item => item.Transports).IsRequired();
+                data.Property(item => item.IsUserVerified).IsRequired();
+                data.Property(item => item.IsBackupEligible).IsRequired();
+                data.Property(item => item.IsBackedUp).IsRequired();
+                data.Property(item => item.AttestationObject).IsRequired();
+                data.Property(item => item.ClientDataJson).IsRequired();
+            });
+
+            passkey.HasOne<ApplicationUser>()
+                .WithMany()
+                .HasForeignKey(item => item.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+        modelBuilder.ApplyConfigurationsFromAssembly(typeof(ApplicationDbContext).Assembly);
     }
 }

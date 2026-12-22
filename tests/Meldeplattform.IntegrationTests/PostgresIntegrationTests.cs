@@ -99,6 +99,41 @@ public sealed class PostgresIntegrationTests
             await dbContext.SaveChangesAsync();
         });
     }
+
+    [Fact]
+    public async Task IdentitySchema_PersistsInactiveUsersAndPasskeyTable()
+    {
+        if (_fixture.ConnectionString is null)
+        {
+            return;
+        }
+
+        await using var dbContext = _fixture.CreateContext();
+        await dbContext.Database.MigrateAsync();
+
+        var user = new Meldeplattform.Infrastructure.Identity.ApplicationUser
+        {
+            Id = Guid.NewGuid(),
+            UserName = $"inactive-{Guid.NewGuid():N}",
+            NormalizedUserName = $"INACTIVE-{Guid.NewGuid():N}",
+            EmailConfirmed = false,
+            IsActive = false,
+            LockoutEnabled = true,
+            SecurityStamp = Guid.NewGuid().ToString("N")
+        };
+
+        dbContext.Users.Add(user);
+        await dbContext.SaveChangesAsync();
+
+        var stored = await dbContext.Users
+            .SingleAsync(item => item.Id == user.Id);
+
+        Assert.False(stored.IsActive);
+        Assert.True(await dbContext.Database
+            .SqlQueryRaw<int>(
+                "SELECT 1 FROM information_schema.tables WHERE table_name = 'AspNetUserPasskeys'")
+            .AnyAsync());
+    }
 }
 
 public sealed class PostgresFixture : IDisposable
