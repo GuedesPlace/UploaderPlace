@@ -7,9 +7,9 @@ Identity-Provider und ohne Container direkt unter Debian Stable oder Ubuntu Serv
 mit .NET 10, PostgreSQL, Nginx und systemd betrieben.
 
 Der verbindliche Projektumfang, die Architektur und die Sicherheitsanforderungen sind im
-Planungsverzeichnis dokumentiert. Das Projekt befindet sich aktuell in der Umsetzung von
-PHASE 01 (Solution und Projektstruktur); Fachfunktionen werden erst in den folgenden
-Phasen implementiert.
+Planungsverzeichnis dokumentiert. PHASE 01 und PHASE 02 sind abgeschlossen. PHASE 03 darf
+erst nach einem neuen expliziten Auftrag begonnen werden; bis dahin ist der Stand
+integrationstauglich, aber noch ohne Identity-Fachfunktionen.
 
 ## Dokumentation
 
@@ -55,11 +55,13 @@ dotnet build --configuration Release
 dotnet test --configuration Release
 ```
 
-PostgreSQL-bezogene Tests benötigen später eine lokale, isolierte PostgreSQL-Testinstanz.
-Ihre konkrete Konfiguration, die Migrationsbefehle und produktionsnahen Betriebsbefehle
-werden in den jeweiligen Phasen sowie in [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) und
-[`docs/OPERATIONS.md`](docs/OPERATIONS.md) ergänzt. Produktive Zugangsdaten dürfen weder
-in Konfigurationsdateien noch in Befehlen, Logs oder dem Repository abgelegt werden.
+PostgreSQL-bezogene Tests benötigen eine lokale, isolierte PostgreSQL-Testinstanz.
+Die Installation, das idempotente lokale Provisionierungsskript und die Migrationsbefehle
+sind in [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md#lokale-postgresql-umgebung-einrichten)
+dokumentiert. Produktive Zugangsdaten dürfen weder in Konfigurationsdateien noch in
+Befehlen, Logs oder dem Repository abgelegt werden; produktionsnahe Betriebsbefehle werden
+separat in [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) und
+[`docs/OPERATIONS.md`](docs/OPERATIONS.md) gepflegt.
 
 ## Entwicklungs- und CI-Prozess
 
