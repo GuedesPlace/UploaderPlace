@@ -167,6 +167,10 @@ aus `develop` oder `main` werden verweigert.
 
 Die VS-Code-Run-Task **Create pull request to develop** ruft denselben Ablauf auf.
 
+Nach einem erfolgreichen Merge eines Pull Requests nach `develop` löscht GitHub Actions
+automatisch den Head-Branch, sofern er mit `feature/` beginnt und aus demselben Repository
+stammt. Branches aus Forks werden nicht gelöscht.
+
 ## MCP-Werkzeuge
 
 Ein GitHub-MCP-Server kann zusätzlich in der benutzerspezifischen VS-Code-Konfiguration
