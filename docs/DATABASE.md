@@ -98,6 +98,18 @@ dotnet ef database update \
   --context ApplicationDbContext
 ```
 
+Für eine lokale Entwicklerinstallation ist der reproduzierbare Einstieg:
+
+```bash
+./scripts/setup-postgres-dev.sh --migrate
+```
+
+Das Skript setzt PostgreSQL 16 voraus, richtet getrennte lokale Entwicklungs-/Testdatenbanken
+sowie Laufzeit-/Migrationsrollen ein und schreibt die Connection Strings in eine geschützte
+Datei ausserhalb des Repositorys. Der vollständige Ablauf, inklusive Installation unter
+macOS/Debian/Ubuntu und Laden der Variablen, steht in
+[`DEVELOPMENT.md`](DEVELOPMENT.md#lokale-postgresql-umgebung-einrichten).
+
 Das Laufzeitmodell wird über `Meldeplattform:PostgresConnection` konfiguriert. In der
 Produktionsumgebung wird der Wert ausschließlich aus einer geschützten Konfigurationsquelle
 gelesen; er darf nicht in `appsettings*.json`, Kommandozeilenargumenten oder Logs stehen.

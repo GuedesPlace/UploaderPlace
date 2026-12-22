@@ -9,6 +9,13 @@
       "problemMatcher": []
     },
     {
+      "label": "Set up local PostgreSQL",
+      "type": "shell",
+      "command": "\"${workspaceFolder}/scripts/setup-postgres-dev.sh\" --migrate",
+      "inAgents": true,
+      "problemMatcher": []
+    },
+    {
       "label": "Create pull request to develop",
       "type": "shell",
       "command": "\"${workspaceFolder}/scripts/create-pr.sh\"",
