@@ -93,7 +93,9 @@ Provider-Abhängigkeit liegt ausschließlich in Infrastructure.
 fehlender Migration- und Modellierungsintegration).
 **Folge:** CI verwendet einen PostgreSQL-Service für Migration und Integrationstests.
 Produktcontainer werden nicht eingeführt. Laufzeit- und Migrationverbindungen bleiben
-separat konfiguriert.
+separat konfiguriert. Referenzbeziehungen bleiben standardmäßig auf `DeleteBehavior.Restrict`,
+damit Löschungen keine unbeabsichtigten Kaskaden bei sicherheitsrelevanten Daten (z. B.
+Empfängerzuordnungen und Upload-Metadaten) auslösen.
 
 ## Offene Entscheidungen
 
