@@ -134,6 +134,20 @@ jobs:
     needs: preflight
     if: needs.preflight.outputs.has_solution == 'true'
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: meldeplattform_test
+          POSTGRES_USER: meldeplattform
+          POSTGRES_PASSWORD: meldeplattform_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U meldeplattform -d meldeplattform_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     steps:
       - name: Configure git object format
         run: git config --global init.defaultObjectFormat sha256
@@ -154,6 +168,8 @@ jobs:
         run: dotnet build "${{ needs.preflight.outputs.solution }}" --configuration Release --no-restore
 
       - name: Test
+        env:
+          MELDEPLATTFORM_TEST_CONNECTION: "Host=localhost;Port=5432;Database=meldeplattform_test;Username=meldeplattform;Password=meldeplattform_test"
         run: dotnet test "${{ needs.preflight.outputs.solution }}" --configuration Release --no-build --logger "trx;LogFilePrefix=test-results"
 
       - name: Upload test results

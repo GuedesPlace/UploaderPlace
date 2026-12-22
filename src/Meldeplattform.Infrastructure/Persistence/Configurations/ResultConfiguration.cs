@@ -1,0 +1,31 @@
+using Meldeplattform.Domain;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+
+namespace Meldeplattform.Infrastructure.Persistence.Configurations;
+
+public sealed class ResultConfiguration : IEntityTypeConfiguration<Result>
+{
+    public void Configure(EntityTypeBuilder<Result> builder)
+    {
+        builder.ToTable("results");
+        builder.HasKey(result => result.Id);
+        builder.Property(result => result.Id).HasColumnName("id");
+        builder.Property(result => result.Title).HasColumnName("title").HasMaxLength(255).IsRequired();
+        builder.Property(result => result.Content).HasColumnName("content").IsRequired();
+        builder.Property(result => result.Status).HasColumnName("status").IsRequired();
+        builder.Property(result => result.CreatedByUserId).HasColumnName("created_by_user_id").IsRequired();
+        builder.Property(result => result.UpdatedByUserId).HasColumnName("updated_by_user_id");
+        builder.Property(result => result.CreatedAtUtc).HasColumnName("created_at_utc").IsRequired();
+        builder.Property(result => result.UpdatedAtUtc).HasColumnName("updated_at_utc");
+        builder.Property(result => result.PublishedAtUtc).HasColumnName("published_at_utc");
+        builder.Property(result => result.WithdrawnAtUtc).HasColumnName("withdrawn_at_utc");
+        builder.Property(result => result.RowVersion).IsRowVersion();
+
+        builder.HasIndex(result => result.Status).HasDatabaseName("ix_results_status");
+        builder.HasIndex(result => result.PublishedAtUtc).HasDatabaseName("ix_results_published_at_utc");
+        builder.ToTable(table => table.HasCheckConstraint(
+            "ck_results_status",
+            "status IN (0, 1, 2, 3)"));
+    }
+}

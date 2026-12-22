@@ -88,6 +88,22 @@ Die Laufzeitverbindung benutzt einen eigenen App-Benutzer ohne Superuser-/DDL-Re
 Migration nutzt eine getrennte Berechtigung. Lokale DB, TLS für Remote-Verbindungen und
 starke Passphrasen sind Pflicht. Connection Strings werden nicht geloggt.
 
+Die Initialmigration wird mit dem EF-Core-Tool erzeugt und angewendet:
+
+```bash
+export MELDEPLATTFORM_MIGRATION_CONNECTION='Host=localhost;Database=meldeplattform;Username=meldeplattform_migration;Password=<geschützt>'
+dotnet ef database update \
+  --project src/Meldeplattform.Infrastructure/Meldeplattform.Infrastructure.csproj \
+  --startup-project src/Meldeplattform.Infrastructure/Meldeplattform.Infrastructure.csproj \
+  --context ApplicationDbContext
+```
+
+Das Laufzeitmodell wird über `Meldeplattform:PostgresConnection` konfiguriert. In der
+Produktionsumgebung wird der Wert ausschließlich aus einer geschützten Konfigurationsquelle
+gelesen; er darf nicht in `appsettings*.json`, Kommandozeilenargumenten oder Logs stehen.
+Die Migration verwendet bewusst einen separaten Benutzerschlüssel
+`MELDEPLATTFORM_MIGRATION_CONNECTION`.
+
 ## Retention in DB
 
 Bei Ablauf ist die erste Aktion: fachlichen Zugriff sperren. Danach Worker-Datei löschen,

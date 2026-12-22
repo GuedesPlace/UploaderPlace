@@ -21,6 +21,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Meldeplattform.Web\Meldeplattform.Web.csproj" />
+    <ProjectReference Include="..\..\src\Meldeplattform.Infrastructure\Meldeplattform.Infrastructure.csproj" />
   </ItemGroup>
 
 </Project>
