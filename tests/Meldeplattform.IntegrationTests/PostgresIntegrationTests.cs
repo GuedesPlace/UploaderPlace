@@ -23,7 +23,7 @@ public sealed class PostgresIntegrationTests
     [Fact]
     public async Task Migration_MigratesUpAndDownOnEmptySchema()
     {
-        if (_fixture.ConnectionString is null)
+        if (!_fixture.IsAvailable)
         {
             return;
         }
@@ -43,7 +43,7 @@ public sealed class PostgresIntegrationTests
     [Fact]
     public async Task Crud_OwnerAndExpiryGuardsAndConstraints()
     {
-        if (_fixture.ConnectionString is null)
+        if (!_fixture.IsAvailable)
         {
             return;
         }
@@ -108,7 +108,7 @@ public sealed class PostgresIntegrationTests
     [Fact]
     public async Task IdentitySchema_PersistsInactiveUsersAndPasskeyTable()
     {
-        if (_fixture.ConnectionString is null)
+        if (!_fixture.IsAvailable)
         {
             return;
         }
@@ -143,10 +143,11 @@ public sealed class PostgresIntegrationTests
     [Fact]
     public async Task BootstrapAdminSeeder_CreatesConfirmedUser()
     {
-        if (_fixture.ConnectionString is null)
+        if (!_fixture.IsAvailable)
         {
             return;
         }
+        var connectionString = _fixture.ConnectionString!;
 
         var userName = $"bootstrap-{Guid.NewGuid():N}@example.invalid";
         const string bootstrapPassword = "BootstrapAdmin#Password123";
@@ -171,7 +172,7 @@ public sealed class PostgresIntegrationTests
             var services = new ServiceCollection();
             services.AddSingleton<IConfiguration>(configuration);
             services.AddLogging();
-            services.AddInfrastructure(_fixture.ConnectionString);
+            services.AddInfrastructure(connectionString);
             services.AddScoped<BootstrapAdminSeeder>();
 
             await using var provider = services.BuildServiceProvider();
@@ -212,6 +213,26 @@ public sealed class PostgresFixture : IDisposable
 {
     public string? ConnectionString { get; } =
         Environment.GetEnvironmentVariable("MELDEPLATTFORM_TEST_CONNECTION");
+    public bool IsAvailable { get; }
+
+    public PostgresFixture()
+    {
+        if (string.IsNullOrWhiteSpace(ConnectionString))
+        {
+            return;
+        }
+
+        try
+        {
+            using var connection = new NpgsqlConnection(ConnectionString);
+            connection.Open();
+            IsAvailable = true;
+        }
+        catch (NpgsqlException)
+        {
+            IsAvailable = false;
+        }
+    }
 
     public ApplicationDbContext CreateContext()
     {

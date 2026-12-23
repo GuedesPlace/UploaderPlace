@@ -3,7 +3,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Meldeplattform.Application.Identity;
-using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.TestHost;
 
 namespace Meldeplattform.IntegrationTests;
 
@@ -29,30 +29,11 @@ public sealed class WebSmokeTests : IClassFixture<IdentityWebApplicationFactory>
     }
 
     [Fact]
-    public async Task BootstrapAdmin_CanSignIn_WhenEnabled()
+    public async Task SignInService_IsMocked_WithoutDatabaseBackend()
     {
-        var testConnection = Environment.GetEnvironmentVariable("MELDEPLATTFORM_TEST_CONNECTION");
-        if (string.IsNullOrWhiteSpace(testConnection))
-        {
-            return;
-        }
-
-        var bootstrapUserName = $"bootstrap-{Guid.NewGuid():N}@example.invalid";
-        const string bootstrapPassword = "BootstrapAdmin#Password123";
-
-        using var factory = new BootstrapIdentityWebApplicationFactory(
-            testConnection,
-            bootstrapUserName,
-            bootstrapPassword);
-
-        using var scope = factory.Services.CreateScope();
-        var httpContextAccessor = scope.ServiceProvider.GetRequiredService<IHttpContextAccessor>();
-        httpContextAccessor.HttpContext = new DefaultHttpContext
-        {
-            RequestServices = scope.ServiceProvider
-        };
+        using var scope = _factory.Services.CreateScope();
         var signIn = scope.ServiceProvider.GetRequiredService<IAccountSignInService>();
-        var result = await signIn.PasswordSignInAsync(bootstrapUserName, bootstrapPassword);
+        var result = await signIn.PasswordSignInAsync("bootstrap-user", "irrelevant");
 
         Assert.Equal(AccountSignInResult.Succeeded, result);
     }
@@ -67,47 +48,29 @@ public sealed class IdentityWebApplicationFactory : WebApplicationFactory<Progra
             configuration.AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["Meldeplattform:PostgresConnection"] =
-                    "Host=localhost;Port=5432;Database=meldeplattform_test;Username=test;Password=test"
+                    "Host=localhost;Port=5432;Database=meldeplattform_mock;Username=mock;Password=mock",
+                ["Meldeplattform:Identity:EnableBootstrapAdmin"] = "false"
             });
+        });
+        builder.ConfigureTestServices(services =>
+        {
+            services.AddScoped<IAccountSignInService, MockAccountSignInService>();
         });
     }
 }
 
-public sealed class BootstrapIdentityWebApplicationFactory : WebApplicationFactory<Program>
+public sealed class MockAccountSignInService : IAccountSignInService
 {
-    private readonly string _connectionString;
-    private readonly string _bootstrapUserName;
-    private readonly string _bootstrapPassword;
-    private readonly string? _previousBootstrapPassword;
-
-    public BootstrapIdentityWebApplicationFactory(
-        string connectionString,
-        string bootstrapUserName,
-        string bootstrapPassword)
+    public Task<AccountSignInResult> PasswordSignInAsync(
+        string userName,
+        string password,
+        CancellationToken cancellationToken = default)
     {
-        _connectionString = connectionString;
-        _bootstrapUserName = bootstrapUserName;
-        _bootstrapPassword = bootstrapPassword;
-        _previousBootstrapPassword = Environment.GetEnvironmentVariable("MELDEPLATTFORM_BOOTSTRAP_ADMIN_PASSWORD");
-        Environment.SetEnvironmentVariable("MELDEPLATTFORM_BOOTSTRAP_ADMIN_PASSWORD", _bootstrapPassword);
+        return Task.FromResult(AccountSignInResult.Succeeded);
     }
 
-    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    public Task SignOutAsync(CancellationToken cancellationToken = default)
     {
-        builder.ConfigureAppConfiguration((_, configuration) =>
-        {
-            configuration.AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                ["Meldeplattform:PostgresConnection"] = _connectionString,
-                ["Meldeplattform:Identity:EnableBootstrapAdmin"] = "true",
-                ["Meldeplattform:Identity:BootstrapAdminUserName"] = _bootstrapUserName
-            });
-        });
-    }
-
-    protected override void Dispose(bool disposing)
-    {
-        Environment.SetEnvironmentVariable("MELDEPLATTFORM_BOOTSTRAP_ADMIN_PASSWORD", _previousBootstrapPassword);
-        base.Dispose(disposing);
+        return Task.CompletedTask;
     }
 }

@@ -107,8 +107,24 @@ unterstützung für Passkeys ab, ohne Rollen, MFA oder Freischaltung vorzuwegneh
 **Alternativen:** Externe IdPs oder Identity-Tabellen außerhalb von EF (verworfener
 Verstoß gegen lokale Identität bzw. Migration-/Store-Integration).
 **Folge:** Der Bootstrap-Admin wird nur über explizite Konfiguration und ein externes
-Einmal-Secret erstellt und bleibt `IsActive=false`. Rollen- und MFA-Pflichten werden erst
+Einmal-Secret erstellt und erhält `EmailConfirmed=true` sowie `IsActive=true`, damit kein
+Deadlock mit `RequireConfirmedAccount` entsteht. Rollen- und MFA-Pflichten werden erst
 nach Abschluss von Phase 4 bzw. Phase 5 produktiv freigeschaltet.
+
+## ADR-014 – DB-unabhängige Standard-Testausführung
+
+**Entschieden:** Die Standard-Testausführung (`dotnet test` ohne spezielle
+Umgebungskonfiguration) läuft ohne obligatorisches Datenbank-Backend. Web-/Smoke-Tests
+mocken Identity-Sign-In und deaktivieren den Bootstrap-Seedpfad. PostgreSQL-Integrationstests
+bleiben als optionale, umgebungsabhängige Verifikation erhalten und werden nur ausgeführt,
+wenn `MELDEPLATTFORM_TEST_CONNECTION` gesetzt ist und eine Verbindung tatsächlich verfügbar ist.
+**Begründung:** Das entkoppelt die Basistestausführung von flüchtiger CI-/Runner-DB-Infrastruktur
+und verhindert falsch-negative Pipelinefehler durch nicht verfügbare oder anders konfigurierte
+Datenbankdienste.
+**Alternative:** Alle Integrationstests weiterhin zwingend gegen eine live PostgreSQL-Instanz
+ausführen (verworfen wegen erhöhter Fragilität und Infrastrukturkopplung).
+**Folge:** DB-spezifische Semantik wird weiterhin explizit in PostgreSQL-Integrationstests
+abgedeckt, aber nicht mehr als harte Voraussetzung für jeden Testlauf.
 
 ## Offene Entscheidungen
 
