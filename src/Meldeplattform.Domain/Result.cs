@@ -3,6 +3,7 @@ namespace Meldeplattform.Domain;
 public sealed class Result
 {
     public Guid Id { get; private init; } = Guid.NewGuid();
+    public Guid SurveyId { get; private init; }
     public string Title { get; private set; } = string.Empty;
     public string Content { get; private set; } = string.Empty;
     public ResultStatus Status { get; private set; } = ResultStatus.Draft;
@@ -13,24 +14,35 @@ public sealed class Result
     public DateTimeOffset? PublishedAtUtc { get; private set; }
     public DateTimeOffset? WithdrawnAtUtc { get; private set; }
     public uint RowVersion { get; private set; }
-    public ICollection<ResultRecipient> Recipients { get; private init; } = new List<ResultRecipient>();
-
     private Result()
     {
     }
 
-    public Result(Guid createdByUserId, string title, string content, DateTimeOffset createdAtUtc)
+    public Result(Guid surveyId, Guid createdByUserId, string title, string content, DateTimeOffset createdAtUtc)
     {
+        ArgumentOutOfRangeException.ThrowIfEqual(surveyId, Guid.Empty);
         ArgumentOutOfRangeException.ThrowIfEqual(createdByUserId, Guid.Empty);
         if (string.IsNullOrWhiteSpace(title))
         {
             throw new ArgumentException("A title is required.", nameof(title));
         }
 
+        SurveyId = surveyId;
         CreatedByUserId = createdByUserId;
         Title = title.Trim();
         Content = content;
         CreatedAtUtc = createdAtUtc.ToUniversalTime();
+    }
+
+    public void MarkReadyForPublication(DateTimeOffset updatedAtUtc)
+    {
+        if (Status != ResultStatus.Draft)
+        {
+            throw new InvalidOperationException("Only draft results can be marked ready for publication.");
+        }
+
+        Status = ResultStatus.ReadyForPublication;
+        UpdatedAtUtc = updatedAtUtc.ToUniversalTime();
     }
 
     public void Publish(DateTimeOffset publishedAtUtc)

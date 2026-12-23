@@ -32,7 +32,9 @@ public sealed class PostgresIntegrationTests
         await dbContext.Database.MigrateAsync();
 
         Assert.True(await dbContext.Database.CanConnectAsync());
-        Assert.True(await dbContext.Database.GetAppliedMigrationsAsync() is { } migrations && migrations.Contains("20261221213537_InitialDatabase"));
+        Assert.True(await dbContext.Database.GetAppliedMigrationsAsync() is { } migrations &&
+            migrations.Contains("20261221213537_InitialDatabase") &&
+            migrations.Contains("20261223091421_Phase03A_GroupsAndSurveys"));
 
         await dbContext.Database.MigrateAsync("0");
         Assert.Empty(await dbContext.Database.GetAppliedMigrationsAsync());
@@ -50,12 +52,27 @@ public sealed class PostgresIntegrationTests
 
         await using var dbContext = _fixture.CreateContext();
         await dbContext.Database.MigrateAsync();
-        await dbContext.Database.ExecuteSqlRawAsync("TRUNCATE TABLE uploaded_files, result_recipients, results, invitations, audit_events, reports");
+        await dbContext.Database.ExecuteSqlRawAsync(
+            "TRUNCATE TABLE uploaded_files, results, invitation_survey_selections, invitation_group_selections, invitations, survey_participants, surveys, reporter_group_memberships, reporter_groups, audit_events, reports");
 
         var ownerId = Guid.NewGuid();
         var otherOwnerId = Guid.NewGuid();
         var createdAt = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
-        var report = new Report(ownerId, "Testmeldung", createdAt);
+        var group = new ReporterGroup("Testgruppe", null, createdAt);
+        dbContext.ReporterGroups.Add(group);
+        var membership = new ReporterGroupMembership(group.Id, ownerId, createdAt);
+        dbContext.ReporterGroupMemberships.Add(membership);
+        var survey = new Survey(
+            group.Id,
+            ownerId,
+            "Testumfrage",
+            null,
+            createdAt,
+            [ownerId]);
+        dbContext.Surveys.Add(survey);
+        await dbContext.SaveChangesAsync();
+
+        var report = new Report(survey.Id, ownerId, "Testmeldung", createdAt);
         report.MarkUploaded(createdAt);
         dbContext.Reports.Add(report);
         await dbContext.SaveChangesAsync();
@@ -79,7 +96,7 @@ public sealed class PostgresIntegrationTests
         Assert.Equal(0, otherOwnerVisible);
         Assert.Equal(1, expiredCount);
 
-        var secondReport = new Report(ownerId, "Second", createdAt);
+        var secondReport = new Report(survey.Id, Guid.NewGuid(), "Second", createdAt);
         dbContext.Reports.Add(secondReport);
         await dbContext.SaveChangesAsync();
 
@@ -88,7 +105,9 @@ public sealed class PostgresIntegrationTests
             Enumerable.Repeat((byte)0x5a, 32).ToArray(),
             Guid.NewGuid(),
             createdAt,
-            createdAt.AddHours(1));
+            createdAt.AddHours(1),
+            [group.Id],
+            [survey.Id]);
         dbContext.Invitations.Add(invitation);
         await dbContext.SaveChangesAsync();
 
@@ -99,8 +118,61 @@ public sealed class PostgresIntegrationTests
                 Enumerable.Repeat((byte)0x5a, 32).ToArray(),
                 Guid.NewGuid(),
                 createdAt,
-                createdAt.AddHours(1));
+                createdAt.AddHours(1),
+                [group.Id],
+                [survey.Id]);
             dbContext.Invitations.Add(duplicate);
+            await dbContext.SaveChangesAsync();
+        });
+    }
+
+    [Fact]
+    public async Task SurveyParticipantSnapshot_RemainsStableAndControlsResultVisibility()
+    {
+        if (!_fixture.IsAvailable)
+        {
+            return;
+        }
+
+        await using var dbContext = _fixture.CreateContext();
+        await dbContext.Database.MigrateAsync();
+        await dbContext.Database.ExecuteSqlRawAsync(
+            "TRUNCATE TABLE uploaded_files, results, invitation_survey_selections, invitation_group_selections, invitations, survey_participants, surveys, reporter_group_memberships, reporter_groups, audit_events, reports");
+
+        var now = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        var memberId = Guid.NewGuid();
+        var outsiderId = Guid.NewGuid();
+        var group = new ReporterGroup("Snapshot Gruppe", null, now);
+        dbContext.ReporterGroups.Add(group);
+        var membership = new ReporterGroupMembership(group.Id, memberId, now);
+        dbContext.ReporterGroupMemberships.Add(membership);
+
+        var survey = new Survey(group.Id, Guid.NewGuid(), "Snapshot Umfrage", null, now, [memberId]);
+        dbContext.Surveys.Add(survey);
+        await dbContext.SaveChangesAsync();
+
+        membership.Leave(now.AddDays(1));
+        await dbContext.SaveChangesAsync();
+
+        Assert.True(await dbContext.SurveyParticipants
+            .AnyAsync(participant => participant.SurveyId == survey.Id && participant.UserId == memberId));
+        Assert.False(await dbContext.SurveyParticipants
+            .AnyAsync(participant => participant.SurveyId == survey.Id && participant.UserId == outsiderId));
+
+        var result = new Result(survey.Id, Guid.NewGuid(), "Veroeffentlichtes Ergebnis", "Content", now);
+        result.MarkReadyForPublication(now);
+        result.Publish(now);
+        dbContext.Results.Add(result);
+        await dbContext.SaveChangesAsync();
+
+        var repository = new Meldeplattform.Infrastructure.Persistence.Repositories.ResultRepository(dbContext);
+        Assert.NotNull(await repository.FindPublishedForRecipientAsync(result.Id, memberId));
+        Assert.Null(await repository.FindPublishedForRecipientAsync(result.Id, outsiderId));
+
+        await Assert.ThrowsAsync<DbUpdateException>(async () =>
+        {
+            dbContext.Reports.Add(new Report(survey.Id, memberId, "First", now));
+            dbContext.Reports.Add(new Report(survey.Id, memberId, "Duplicate", now));
             await dbContext.SaveChangesAsync();
         });
     }

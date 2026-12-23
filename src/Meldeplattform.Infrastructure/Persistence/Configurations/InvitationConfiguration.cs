@@ -25,5 +25,14 @@ public sealed class InvitationConfiguration : IEntityTypeConfiguration<Invitatio
             .HasFilter("used_at_utc IS NULL AND revoked = FALSE")
             .IsUnique()
             .HasDatabaseName("ux_invitations_one_active_per_user");
+
+        builder.HasMany(invitation => invitation.GroupSelections)
+            .WithOne()
+            .HasForeignKey(selection => selection.InvitationId)
+            .OnDelete(DeleteBehavior.Cascade);
+        builder.HasMany(invitation => invitation.SurveySelections)
+            .WithOne()
+            .HasForeignKey(selection => selection.InvitationId)
+            .OnDelete(DeleteBehavior.Cascade);
     }
 }

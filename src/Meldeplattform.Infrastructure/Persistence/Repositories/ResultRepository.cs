@@ -23,7 +23,9 @@ public sealed class ResultRepository : IResultRepository
             .Where(result =>
                 result.Id == resultId
                 && result.Status == ResultStatus.Published
-                && result.Recipients.Any(recipient => recipient.UserId == recipientUserId))
+                && _dbContext.SurveyParticipants.Any(participant =>
+                    participant.SurveyId == result.SurveyId
+                    && participant.UserId == recipientUserId))
             .SingleOrDefaultAsync(cancellationToken);
     }
 
