@@ -20,7 +20,7 @@ public sealed class AccountSignInServiceTests
             FoundUser = null
         };
         var signInManager = new StubSignInManager(userManager);
-        var service = new AccountSignInService(signInManager, userManager);
+        var service = CreateService(signInManager, userManager);
 
         var result = await service.PasswordSignInAsync("unknown", "irrelevant");
 
@@ -41,7 +41,7 @@ public sealed class AccountSignInServiceTests
             }
         };
         var signInManager = new StubSignInManager(userManager);
-        var service = new AccountSignInService(signInManager, userManager);
+        var service = CreateService(signInManager, userManager);
 
         var result = await service.PasswordSignInAsync("inactive", "irrelevant");
 
@@ -66,8 +66,7 @@ public sealed class AccountSignInServiceTests
         {
             PasswordSignInResult = SignInResult.Failed
         };
-        var service = new AccountSignInService(signInManager, userManager);
-
+        var service = CreateService(signInManager, userManager);
         var result = await service.PasswordSignInAsync("active", "wrong-password");
 
         Assert.Equal(AccountSignInResult.InvalidCredentials, result);
@@ -91,7 +90,7 @@ public sealed class AccountSignInServiceTests
         {
             PasswordSignInResult = SignInResult.LockedOut
         };
-        var service = new AccountSignInService(signInManager, userManager);
+        var service = CreateService(signInManager, userManager);
 
         var result = await service.PasswordSignInAsync("active", "wrong-password");
 
@@ -116,11 +115,57 @@ public sealed class AccountSignInServiceTests
         {
             PasswordSignInResult = SignInResult.TwoFactorRequired
         };
-        var service = new AccountSignInService(signInManager, userManager);
+        var service = CreateService(signInManager, userManager);
 
         var result = await service.PasswordSignInAsync("active", "valid-password");
 
         Assert.Equal(AccountSignInResult.RequiresTwoFactor, result);
+    }
+
+    [Fact]
+    public async Task PasskeySignInAsync_WithInactiveUserAfterAssertion_SignsOutAndReturnsInvalidCredentials()
+    {
+        var user = new ApplicationUser
+        {
+            Id = Guid.NewGuid(),
+            UserName = "passkey-user",
+            EmailConfirmed = true,
+            IsActive = false
+        };
+        var userManager = new StubUserManager
+        {
+            FoundUser = user
+        };
+        var signInManager = new StubSignInManager(userManager)
+        {
+            PasskeySignInResult = SignInResult.Success
+        };
+        var context = new DefaultHttpContext
+        {
+            User = new ClaimsPrincipal(
+                new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, user.Id.ToString())], "test"))
+        };
+        var service = CreateService(
+            signInManager,
+            userManager,
+            new HttpContextAccessor { HttpContext = context });
+
+        var result = await service.PasskeySignInAsync("{}");
+
+        Assert.Equal(AccountSignInResult.InvalidCredentials, result);
+        Assert.Equal(1, signInManager.SignOutCallCount);
+    }
+
+    private static AccountSignInService CreateService(
+        StubSignInManager signInManager,
+        StubUserManager userManager,
+        IHttpContextAccessor? accessor = null)
+    {
+        return new AccountSignInService(
+            signInManager,
+            userManager,
+            accessor ?? new HttpContextAccessor { HttpContext = new DefaultHttpContext() },
+            NullLogger<AccountSignInService>.Instance);
     }
 }
 
@@ -146,12 +191,19 @@ internal sealed class StubUserManager : UserManager<ApplicationUser>
     {
         return Task.FromResult(FoundUser);
     }
+
+    public override Task<ApplicationUser?> FindByIdAsync(string userId)
+    {
+        return Task.FromResult(FoundUser?.Id.ToString() == userId ? FoundUser : null);
+    }
 }
 
 internal sealed class StubSignInManager : SignInManager<ApplicationUser>
 {
     public SignInResult PasswordSignInResult { get; set; } = SignInResult.Failed;
+    public SignInResult PasskeySignInResult { get; set; } = SignInResult.Failed;
     public int PasswordSignInCallCount { get; private set; }
+    public int SignOutCallCount { get; private set; }
 
     public StubSignInManager(UserManager<ApplicationUser> userManager)
         : base(
@@ -174,6 +226,17 @@ internal sealed class StubSignInManager : SignInManager<ApplicationUser>
     {
         PasswordSignInCallCount++;
         return Task.FromResult(PasswordSignInResult);
+    }
+
+    public override Task<SignInResult> PasskeySignInAsync(string credentialJson)
+    {
+        return Task.FromResult(PasskeySignInResult);
+    }
+
+    public override Task SignOutAsync()
+    {
+        SignOutCallCount++;
+        return Task.CompletedTask;
     }
 }
 

@@ -1,4 +1,52 @@
 window.MeldeplattformPasskeys = {
+    isDevelopmentEnvironment() {
+        return ["localhost", "127.0.0.1", "::1"].includes(window.location.hostname);
+    },
+
+    async parseErrorResponse(response) {
+        let payload = null;
+        const contentType = response.headers.get("content-type") ?? "";
+        if (contentType.includes("application/json")) {
+            payload = await response.json();
+        } else {
+            payload = await response.text();
+        }
+
+        const errorMessage = typeof payload === "string"
+            ? payload
+            : payload?.error ?? payload?.message ?? "Unbekannter Fehler.";
+
+        return { status: response.status, message: errorMessage };
+    },
+
+    throwFriendlyError(error) {
+        if (error?.status === 403) {
+            throw new Error("Session abgelaufen, bitte aktualisieren Sie die Seite.");
+        }
+        if (error?.status === 400) {
+            throw new Error(`Validierungsfehler: ${error.message}`);
+        }
+        if (error?.status === 500) {
+            throw new Error("Ein Serverfehler ist aufgetreten. Bitte Support kontaktieren.");
+        }
+        if (error?.status === 429) {
+            throw new Error("Zu viele Versuche. Bitte später erneut versuchen.");
+        }
+
+        throw new Error(error?.message ?? "Ein unerwarteter Fehler ist aufgetreten.");
+    },
+
+    async copyRecoveryCode(recoveryCode) {
+        await navigator.clipboard.writeText(recoveryCode);
+        window.setTimeout(async () => {
+            try {
+                await navigator.clipboard.writeText("");
+            } catch {
+                // Clipboard reset is best-effort only.
+            }
+        }, 10_000);
+    },
+
     async signIn(usernameElementId, formId, credentialElementId) {
         if (!window.PublicKeyCredential ||
             typeof PublicKeyCredential.parseRequestOptionsFromJSON !== "function") {
@@ -16,12 +64,24 @@ window.MeldeplattformPasskeys = {
             `/auth/passkey/request-options?username=${encodeURIComponent(username)}`,
             { method: "POST", credentials: "include", headers });
         if (!response.ok) {
-            throw new Error("Passkey-Optionen konnten nicht erstellt werden.");
+            const error = await this.parseErrorResponse(response);
+            if (this.isDevelopmentEnvironment()) {
+                console.error("Passkey request-options failed:", error);
+            }
+            this.throwFriendlyError(error);
         }
 
         const optionsJson = await response.json();
         const options = PublicKeyCredential.parseRequestOptionsFromJSON(optionsJson);
-        const credential = await navigator.credentials.get({ publicKey: options });
+        let credential;
+        try {
+            credential = await navigator.credentials.get({ publicKey: options });
+        } catch (error) {
+            if (this.isDevelopmentEnvironment()) {
+                console.error("Passkey sign-in challenge failed:", error);
+            }
+            throw error;
+        }
         if (!credential) {
             return;
         }
@@ -48,12 +108,24 @@ window.MeldeplattformPasskeys = {
             headers
         });
         if (!response.ok) {
-            throw new Error("Passkey-Erstellungsoptionen konnten nicht geladen werden.");
+            const error = await this.parseErrorResponse(response);
+            if (this.isDevelopmentEnvironment()) {
+                console.error("Passkey creation-options failed:", error);
+            }
+            this.throwFriendlyError(error);
         }
 
         const optionsJson = await response.json();
         const options = PublicKeyCredential.parseCreationOptionsFromJSON(optionsJson);
-        const credential = await navigator.credentials.create({ publicKey: options });
+        let credential;
+        try {
+            credential = await navigator.credentials.create({ publicKey: options });
+        } catch (error) {
+            if (this.isDevelopmentEnvironment()) {
+                console.error("Passkey attestation failed:", error);
+            }
+            throw error;
+        }
         if (!credential) {
             return;
         }

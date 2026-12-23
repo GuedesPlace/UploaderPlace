@@ -183,6 +183,21 @@ keine echte Passkey-Primärauthentisierung bildet).
 erhalten absolute und idle Laufzeiten; Security-Stamp- und Faktoränderungen widerrufen
 bestehende Sitzungen.
 
+## ADR-018 – Session-Timeouts, RP-ID und Passkey-Limit
+
+**Entschieden:** Sitzungen verwenden ein 30-Minuten-Idle-Timeout mit Sliding Expiration
+plus 8 Stunden absolutes Cookie-Maximalalter. Auth-Cookies bleiben `Secure`, `HttpOnly`
+und `SameSite=Strict`.
+**Entschieden:** Die Passkey-RP-ID (`Meldeplattform:Passkey:ServerDomain`) ist in jeder
+Umgebung explizit zu setzen; Entwicklung verwendet `localhost`, Produktion die feste
+öffentliche Primärdomain.
+**Entschieden:** Pro Benutzer sind maximal fünf Passkeys zulässig
+(`Meldeplattform:Passkey:MaxPerUser`).
+**Begründung:** Die Kombination begrenzt Session-Hijacking-Fenster, erzwingt eindeutige
+WebAuthn-Origin-Bindung und schützt den Store vor ungebremstem Credential-Wachstum.
+**Folge:** Challenge-Endpunkte validieren das Passkey-Limit bereits vor der Erstellung.
+MFA- und Passkey-Endpunkte verwenden zusätzlich serverseitige Rate-Limits.
+
 ## Offene Entscheidungen
 
 Die Entscheidungen müssen vor der jeweils genannten Phase getroffen und hier protokolliert
@@ -192,7 +207,7 @@ werden:
 2. Exakte Produktions-Uploadtypen, Einzel-/Mehrdatei und Maximalgröße (vor 07).
 3. Virusscanner sowie Verhalten bei Signatur-Update-/Scan-Ausfall (vor 07).
 4. At-rest-Dateiverschlüsselung via FS/Volume und Schlüsselverwaltung (vor 12/14).
-5. Exakte Session-Timeouts, Lockout-Grenzen und Audit-Aufbewahrung (vor 05/10).
+5. Lockout-Grenzen und Audit-Aufbewahrung vervollständigen (vor 10).
 6. Resultatformat und ggf. gesetzliche Aufbewahrung abseits Rohdaten (vor 08).
 7. Backup-RPO/RTO, Retention-Dauer, Offsite und Vier-Augen-Verfahren (vor 14).
 8. Produktions-PostgreSQL-/Nginx-/Runtime-Minorversion und Fluent-UI-Neuprüfung (vor 12).

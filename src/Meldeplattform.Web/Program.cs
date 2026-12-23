@@ -9,10 +9,29 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Components.Authorization;
 using System.Security.Claims;
-using System.Buffers.Text;
 using Meldeplattform.Web.Identity;
+using System.Text.RegularExpressions;
+using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.RateLimiting;
 
 var builder = WebApplication.CreateBuilder(args);
+const string MfaRateLimitPolicy = "mfa-verification";
+const string PasskeyRateLimitPolicy = "passkey-options";
+var maxPasskeysPerUser = builder.Configuration.GetValue<int?>("Meldeplattform:Passkey:MaxPerUser") ?? 5;
+if (maxPasskeysPerUser < 1)
+{
+    throw new InvalidOperationException("Meldeplattform:Passkey:MaxPerUser must be at least 1.");
+}
+var idleTimeoutMinutes = builder.Configuration.GetValue<int?>("Meldeplattform:Session:IdleTimeoutMinutes") ?? 30;
+if (idleTimeoutMinutes <= 0)
+{
+    throw new InvalidOperationException("Meldeplattform:Session:IdleTimeoutMinutes must be greater than zero.");
+}
+var absoluteTimeoutHours = builder.Configuration.GetValue<int?>("Meldeplattform:Session:AbsoluteTimeoutHours") ?? 8;
+if (absoluteTimeoutHours <= 0)
+{
+    throw new InvalidOperationException("Meldeplattform:Session:AbsoluteTimeoutHours must be greater than zero.");
+}
 
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
@@ -68,16 +87,34 @@ else
 }
 
 builder.Services.AddScoped<BootstrapAdminSeeder>();
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddFixedWindowLimiter(MfaRateLimitPolicy, limiterOptions =>
+    {
+        limiterOptions.PermitLimit = 5;
+        limiterOptions.Window = TimeSpan.FromMinutes(15);
+        limiterOptions.QueueLimit = 0;
+        limiterOptions.AutoReplenishment = true;
+    });
+    options.AddFixedWindowLimiter(PasskeyRateLimitPolicy, limiterOptions =>
+    {
+        limiterOptions.PermitLimit = 20;
+        limiterOptions.Window = TimeSpan.FromMinutes(1);
+        limiterOptions.QueueLimit = 0;
+        limiterOptions.AutoReplenishment = true;
+    });
+});
 
 builder.Services.ConfigureApplicationCookie(options =>
 {
     options.Cookie.Name = "Meldeplattform.Auth";
     options.Cookie.HttpOnly = true;
     options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
-    options.Cookie.SameSite = SameSiteMode.Lax;
+    options.Cookie.SameSite = SameSiteMode.Strict;
     options.SlidingExpiration = true;
-    options.ExpireTimeSpan = TimeSpan.FromMinutes(30);
-    options.Cookie.MaxAge = TimeSpan.FromHours(8);
+    options.ExpireTimeSpan = TimeSpan.FromMinutes(idleTimeoutMinutes);
+    options.Cookie.MaxAge = TimeSpan.FromHours(absoluteTimeoutHours);
     options.LoginPath = "/auth/login";
     options.LogoutPath = "/auth/logout";
 });
@@ -95,6 +132,7 @@ app.UseHttpsRedirection();
 app.UseAntiforgery();
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseRateLimiter();
 
 using (var scope = app.Services.CreateScope())
 {
@@ -159,7 +197,8 @@ app.MapPost("/auth/passkey/request-options", async (
 
     var json = await signInManager.MakePasskeyRequestOptionsAsync(user);
     return Results.Text(json, "application/json");
-}).WithMetadata(new ValidateAntiForgeryTokenAttribute());
+}).RequireRateLimiting(PasskeyRateLimitPolicy)
+  .WithMetadata(new ValidateAntiForgeryTokenAttribute());
 
 app.MapPost("/auth/passkey/sign-in", async (
     HttpContext httpContext,
@@ -183,7 +222,8 @@ app.MapPost("/auth/passkey/sign-in", async (
         AccountSignInResult.LockedOut => Results.Redirect("/auth/login?error=locked"),
         _ => Results.Redirect("/auth/login?error=invalid")
     };
-}).WithMetadata(new ValidateAntiForgeryTokenAttribute());
+}).RequireRateLimiting(PasskeyRateLimitPolicy)
+  .WithMetadata(new ValidateAntiForgeryTokenAttribute());
 
 app.MapPost("/auth/passkey/creation-options", async (
     HttpContext httpContext,
@@ -198,6 +238,10 @@ app.MapPost("/auth/passkey/creation-options", async (
     {
         return Results.NotFound();
     }
+    if ((await userManager.GetPasskeysAsync(user)).Count >= maxPasskeysPerUser)
+    {
+        return Results.BadRequest(new { error = "limit" });
+    }
 
     var userName = await userManager.GetUserNameAsync(user) ?? "user";
     var json = await signInManager.MakePasskeyCreationOptionsAsync(new PasskeyUserEntity
@@ -208,6 +252,7 @@ app.MapPost("/auth/passkey/creation-options", async (
     });
     return Results.Text(json, "application/json");
 }).RequireAuthorization(AuthorizationPolicies.ActiveAccount)
+  .RequireRateLimiting(PasskeyRateLimitPolicy)
   .WithMetadata(new ValidateAntiForgeryTokenAttribute());
 
 app.MapPost("/auth/passkey/attest", async (
@@ -229,7 +274,7 @@ app.MapPost("/auth/passkey/attest", async (
     }
 
     var passkeys = await userManager.GetPasskeysAsync(user);
-    if (passkeys.Count >= 10)
+    if (passkeys.Count >= maxPasskeysPerUser)
     {
         return Results.Redirect("/auth/mfa/passkey?error=limit");
     }
@@ -250,21 +295,29 @@ app.MapPost("/auth/passkey/attest", async (
     await signInManager.RefreshSignInAsync(user);
     return Results.Redirect("/auth/mfa/setup-required");
 }).RequireAuthorization(AuthorizationPolicies.ActiveAccount)
+  .RequireRateLimiting(PasskeyRateLimitPolicy)
   .WithMetadata(new ValidateAntiForgeryTokenAttribute());
 
 app.MapPost("/auth/mfa/verify", async (
     SignInManager<ApplicationUser> signInManager,
-    UserManager<ApplicationUser> userManager,
+    ILoggerFactory loggerFactory,
     MfaVerifyRequest request,
     CancellationToken cancellationToken) =>
 {
+    var logger = loggerFactory.CreateLogger("MfaVerifyEndpoint");
     var user = await signInManager.GetTwoFactorAuthenticationUserAsync();
     if (user is null)
     {
+        logger.LogWarning("MFA verify request rejected because no two-factor user context exists.");
         return Results.Redirect("/auth/login");
     }
 
     var code = (request.Code ?? string.Empty).Replace(" ", string.Empty).Replace("-", string.Empty);
+    if (!Regex.IsMatch(code, "^[0-9]{6}$"))
+    {
+        logger.LogWarning("MFA verify request rejected due to invalid code format for user '{UserId}'.", user.Id);
+        return Results.Redirect("/auth/mfa?error=invalid");
+    }
     var result = await signInManager.TwoFactorAuthenticatorSignInAsync(
         code,
         request.RememberMe,
@@ -272,37 +325,63 @@ app.MapPost("/auth/mfa/verify", async (
 
     if (result.Succeeded)
     {
+        logger.LogInformation("MFA verify succeeded for user '{UserId}'.", user.Id);
         return Results.Redirect("/");
     }
 
     if (result.IsLockedOut)
     {
+        logger.LogWarning("MFA verify locked out user '{UserId}'.", user.Id);
         return Results.Redirect("/auth/login?error=locked");
     }
 
+    logger.LogWarning("MFA verify failed for user '{UserId}'.", user.Id);
     return Results.Redirect("/auth/mfa?error=invalid");
-}).WithMetadata(new ValidateAntiForgeryTokenAttribute());
+}).RequireRateLimiting(MfaRateLimitPolicy)
+  .WithMetadata(new ValidateAntiForgeryTokenAttribute());
 
 app.MapPost("/auth/mfa/recovery", async (
     SignInManager<ApplicationUser> signInManager,
+    ILoggerFactory loggerFactory,
     RecoveryVerifyRequest request,
     CancellationToken cancellationToken) =>
 {
+    var logger = loggerFactory.CreateLogger("MfaRecoveryEndpoint");
     var user = await signInManager.GetTwoFactorAuthenticationUserAsync();
     if (user is null)
     {
+        logger.LogWarning("MFA recovery request rejected because no two-factor user context exists.");
         return Results.Redirect("/auth/login");
     }
 
-    var result = await signInManager.TwoFactorRecoveryCodeSignInAsync(
-        (request.Code ?? string.Empty).Replace(" ", string.Empty));
+    var recoveryCode = (request.Code ?? string.Empty).Replace(" ", string.Empty);
+    if (string.IsNullOrWhiteSpace(recoveryCode))
+    {
+        logger.LogWarning("MFA recovery request rejected due to empty recovery code for user '{UserId}'.", user.Id);
+        return Results.Redirect("/auth/mfa?error=recovery");
+    }
+    var result = await signInManager.TwoFactorRecoveryCodeSignInAsync(recoveryCode);
+
+    if (result.Succeeded)
+    {
+        logger.LogInformation("MFA recovery succeeded for user '{UserId}'.", user.Id);
+    }
+    else if (result.IsLockedOut)
+    {
+        logger.LogWarning("MFA recovery locked out user '{UserId}'.", user.Id);
+    }
+    else
+    {
+        logger.LogWarning("MFA recovery failed for user '{UserId}'.", user.Id);
+    }
 
     return result.Succeeded
         ? Results.Redirect("/auth/mfa/setup-required")
         : result.IsLockedOut
             ? Results.Redirect("/auth/login?error=locked")
             : Results.Redirect("/auth/mfa?error=recovery");
-}).WithMetadata(new ValidateAntiForgeryTokenAttribute());
+}).RequireRateLimiting(MfaRateLimitPolicy)
+  .WithMetadata(new ValidateAntiForgeryTokenAttribute());
 
 app.Run();
 

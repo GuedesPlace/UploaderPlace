@@ -7,9 +7,12 @@
 @using System.Text.Encodings.Web
 @using Meldeplattform.Infrastructure.Identity
 @using Microsoft.AspNetCore.Identity
+@using Microsoft.AspNetCore.Components.Authorization
 @inject UserManager<ApplicationUser> UserManager
 @inject UrlEncoder UrlEncoder
 @inject SignInManager<ApplicationUser> SignInManager
+@inject IJSRuntime JS
+@inject AuthenticationStateProvider AuthenticationStateProvider
 
 <PageTitle>Authenticator-App einrichten</PageTitle>
 
@@ -20,12 +23,23 @@
     <div class="alert alert-warning">
         Bewahren Sie diese Recovery-Codes sicher auf. Jeder Code ist einmalig.
     </div>
-    <ul>
+    <p><strong>Diese Codes werden nach 15 Sekunden ausgeblendet und nicht erneut angezeigt.</strong></p>
+    @if (ShowRecoveryCodes)
+    {
+    <ul id="recovery-code-list">
         @foreach (var recoveryCode in RecoveryCodes)
         {
-            <li><code>@recoveryCode</code></li>
+            <li>
+                <code>@recoveryCode</code>
+                <button type="button" @onclick="() => CopyRecoveryCodeAsync(recoveryCode)">Kopieren</button>
+            </li>
         }
     </ul>
+    }
+    else
+    {
+        <p>Recovery-Codes wurden ausgeblendet. Erzeugen Sie bei Bedarf neue Recovery-Codes in der Kontoverwaltung.</p>
+    }
 }
 else
 {
@@ -41,7 +55,7 @@ else
         <DataAnnotationsValidator />
         <ValidationSummary />
         <label for="totp-code">Bestätigungscode</label>
-        <InputText id="totp-code" @bind-Value="Input.Code" autocomplete="one-time-code" />
+        <InputText id="totp-code" @bind-Value="Input.Code" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" />
         <button type="submit">MFA aktivieren</button>
     </EditForm>
 }
@@ -52,6 +66,7 @@ else
     private string? AuthenticatorUri;
     private IEnumerable<string>? RecoveryCodes;
     private string? Message;
+    private bool ShowRecoveryCodes = true;
 
     [CascadingParameter]
     private HttpContext HttpContext { get; set; } = default!;
@@ -103,7 +118,30 @@ else
         await UserManager.SetTwoFactorEnabledAsync(user, true);
         await UserManager.UpdateSecurityStampAsync(user);
         await SignInManager.RefreshSignInAsync(user);
+        await SyncAuthenticationStateAsync(user);
         RecoveryCodes = await UserManager.GenerateNewTwoFactorRecoveryCodesAsync(user, 10);
+        _ = Task.Run(async () =>
+        {
+            await Task.Delay(TimeSpan.FromSeconds(15));
+            ShowRecoveryCodes = false;
+            await InvokeAsync(StateHasChanged);
+        });
+    }
+
+    private async Task CopyRecoveryCodeAsync(string recoveryCode)
+    {
+        await JS.InvokeVoidAsync("MeldeplattformPasskeys.copyRecoveryCode", recoveryCode);
+    }
+
+    private async Task SyncAuthenticationStateAsync(ApplicationUser currentUser)
+    {
+        if (AuthenticationStateProvider is not IHostEnvironmentAuthenticationStateProvider hostProvider)
+        {
+            return;
+        }
+
+        var principal = await SignInManager.CreateUserPrincipalAsync(currentUser);
+        hostProvider.SetAuthenticationState(Task.FromResult(new AuthenticationState(principal)));
     }
 
     private static string FormatKey(string key)
@@ -123,7 +161,7 @@ else
     private sealed class InputModel
     {
         [Required]
-        [StringLength(7, MinimumLength = 6)]
+        [RegularExpression("^[0-9]{6}$")]
         public string Code { get; set; } = "";
     }
 }

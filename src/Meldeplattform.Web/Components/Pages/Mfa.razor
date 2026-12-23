@@ -19,7 +19,7 @@ else if (Error == "recovery")
     <input name="RememberMe" type="hidden" value="false" />
     <input name="RememberMachine" type="hidden" value="false" />
     <label for="code">Authenticator-Code</label>
-    <input id="code" name="Code" autocomplete="one-time-code" inputmode="numeric" required />
+    <input id="code" name="Code" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required />
     <button type="submit">Bestätigen</button>
 </form>
 

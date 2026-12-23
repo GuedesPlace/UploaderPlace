@@ -12,6 +12,10 @@
         @(Error == "locked" ? "Das Konto ist vorübergehend gesperrt." : "Ungültige Zugangsdaten oder ein ungültiger Passkey.")
     </div>
 }
+@if (!string.IsNullOrWhiteSpace(PasskeyError))
+{
+    <div class="alert alert-danger" role="alert">@PasskeyError</div>
+}
 
 <form id="password-form" @formname="password-login" method="post" action="/auth/login">
     <AntiforgeryToken />
@@ -37,9 +41,17 @@
 @code {
     [SupplyParameterFromQuery]
     private string? Error { get; set; }
+    private string? PasskeyError { get; set; }
 
     private async Task SignInWithPasskey()
     {
-        await JS.InvokeVoidAsync("MeldeplattformPasskeys.signIn", "username", "passkey-form", "passkey-credential");
+        try
+        {
+            await JS.InvokeVoidAsync("MeldeplattformPasskeys.signIn", "username", "passkey-form", "passkey-credential");
+        }
+        catch (JSException exception)
+        {
+            PasskeyError = exception.Message;
+        }
     }
 }

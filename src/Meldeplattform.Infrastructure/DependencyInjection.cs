@@ -24,6 +24,7 @@ public static class DependencyInjection
 
         services.AddDbContext<ApplicationDbContext>(options =>
             options.UseNpgsql(connectionString));
+        services.AddHttpContextAccessor();
         services.AddScoped<IReportRepository, ReportRepository>();
         services.AddScoped<IUploadedFileRepository, UploadedFileRepository>();
         services.AddScoped<IResultRepository, ResultRepository>();

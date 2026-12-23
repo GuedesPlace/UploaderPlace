@@ -2,34 +2,81 @@
 @attribute [Authorize]
 @rendermode InteractiveServer
 @inject IJSRuntime JS
+@inject UserManager<ApplicationUser> UserManager
+@inject IConfiguration Configuration
+@using Meldeplattform.Infrastructure.Identity
+@using Microsoft.AspNetCore.Identity
 
 <PageTitle>Passkey einrichten</PageTitle>
 
 <h1>Passkey einrichten</h1>
 
 <p>Mit Benutzerverifikation wird die Passkey-Authentisierung für dieses Konto registriert.</p>
+<p>Registrierte Passkeys: @Passkeys.Count / @MaxPasskeysPerUser</p>
 @if (!string.IsNullOrEmpty(Error))
 {
     <div class="alert alert-danger" role="alert">
         @(Error == "limit" ? "Die maximale Anzahl von Passkeys ist erreicht." : "Der Passkey konnte nicht verifiziert werden.")
     </div>
 }
+@if (!string.IsNullOrWhiteSpace(PasskeyError))
+{
+    <div class="alert alert-danger" role="alert">@PasskeyError</div>
+}
+
+@if (Passkeys.Count > 0)
+{
+    <ul>
+        @foreach (var passkey in Passkeys.OrderByDescending(item => item.CreatedAt))
+        {
+            <li>
+                <strong>@(string.IsNullOrWhiteSpace(passkey.Name) ? "Unbenannter Passkey" : passkey.Name)</strong>
+                <span> – erstellt: @passkey.CreatedAt.ToLocalTime().ToString("g"), Nutzungen: @passkey.SignCount</span>
+            </li>
+        }
+    </ul>
+}
 
 <form id="passkey-create-form" @formname="passkey-create" method="post" action="/auth/passkey/attest">
     <AntiforgeryToken />
     <input id="passkey-create-credential" name="CredentialJson" type="hidden" />
-    <button type="button" @onclick="CreatePasskey">Neuen Passkey registrieren</button>
+    <button type="button" @onclick="CreatePasskey" disabled="@(Passkeys.Count >= MaxPasskeysPerUser)">Neuen Passkey registrieren</button>
 </form>
 
 @code {
     [SupplyParameterFromQuery]
     private string? Error { get; set; }
+    private List<UserPasskeyInfo> Passkeys { get; set; } = [];
+    private int MaxPasskeysPerUser { get; set; }
+    private string? PasskeyError { get; set; }
+
+    [CascadingParameter]
+    private HttpContext HttpContext { get; set; } = default!;
+
+    protected override async Task OnInitializedAsync()
+    {
+        MaxPasskeysPerUser = Configuration.GetValue<int?>("Meldeplattform:Passkey:MaxPerUser") ?? 5;
+        var user = await UserManager.GetUserAsync(HttpContext.User);
+        if (user is null)
+        {
+            return;
+        }
+
+        Passkeys = (await UserManager.GetPasskeysAsync(user)).ToList();
+    }
 
     private async Task CreatePasskey()
     {
-        await JS.InvokeVoidAsync(
-            "MeldeplattformPasskeys.create",
-            "passkey-create-form",
-            "passkey-create-credential");
+        try
+        {
+            await JS.InvokeVoidAsync(
+                "MeldeplattformPasskeys.create",
+                "passkey-create-form",
+                "passkey-create-credential");
+        }
+        catch (JSException exception)
+        {
+            PasskeyError = exception.Message;
+        }
     }
 }
