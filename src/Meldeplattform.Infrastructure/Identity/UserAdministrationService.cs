@@ -221,14 +221,30 @@ public sealed class UserAdministrationService(
         var tokenBytes = RandomNumberGenerator.GetBytes(32);
         var token = Convert.ToHexString(tokenBytes).ToLowerInvariant();
         var tokenHash = SHA256.HashData(tokenBytes);
-        var groupIds = latestInvitation.GroupSelections
+        var selectedGroupIds = latestInvitation.GroupSelections
             .Select(selection => selection.ReporterGroupId)
             .Distinct()
             .ToArray();
-        var surveyIds = latestInvitation.SurveySelections
+        var activeGroupIds = await dbContext.ReporterGroups
+            .Where(group => selectedGroupIds.Contains(group.Id) && group.IsActive)
+            .Select(group => group.Id)
+            .ToListAsync(cancellationToken);
+        if (activeGroupIds.Count == 0)
+        {
+            return null;
+        }
+
+        var selectedSurveyIds = latestInvitation.SurveySelections
             .Select(selection => selection.SurveyId)
             .Distinct()
             .ToArray();
+        var openSurveyIds = await dbContext.Surveys
+            .Where(survey =>
+                selectedSurveyIds.Contains(survey.Id) &&
+                survey.Status == SurveyStatus.Open &&
+                activeGroupIds.Contains(survey.ReporterGroupId))
+            .Select(survey => survey.Id)
+            .ToListAsync(cancellationToken);
 
         var replacement = new Invitation(
             targetUserId,
@@ -236,8 +252,8 @@ public sealed class UserAdministrationService(
             actorUserId,
             now,
             now.Add(InvitationLifetime),
-            groupIds,
-            surveyIds);
+            activeGroupIds,
+            openSurveyIds);
         dbContext.Invitations.Add(replacement);
         await dbContext.SaveChangesAsync(cancellationToken);
 
