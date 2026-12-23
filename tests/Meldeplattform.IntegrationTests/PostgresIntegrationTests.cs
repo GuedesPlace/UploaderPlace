@@ -1,6 +1,11 @@
 using Meldeplattform.Domain;
+using Meldeplattform.Infrastructure;
+using Meldeplattform.Infrastructure.Identity;
 using Meldeplattform.Infrastructure.Persistence;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 
 namespace Meldeplattform.IntegrationTests;
@@ -133,6 +138,73 @@ public sealed class PostgresIntegrationTests
             .SqlQueryRaw<int>(
                 "SELECT 1 FROM information_schema.tables WHERE table_name = 'AspNetUserPasskeys'")
             .AnyAsync());
+    }
+
+    [Fact]
+    public async Task BootstrapAdminSeeder_CreatesConfirmedUser()
+    {
+        if (_fixture.ConnectionString is null)
+        {
+            return;
+        }
+
+        var userName = $"bootstrap-{Guid.NewGuid():N}@example.invalid";
+        const string bootstrapPassword = "BootstrapAdmin#Password123";
+        var previousPassword = Environment.GetEnvironmentVariable("MELDEPLATTFORM_BOOTSTRAP_ADMIN_PASSWORD");
+        Environment.SetEnvironmentVariable("MELDEPLATTFORM_BOOTSTRAP_ADMIN_PASSWORD", bootstrapPassword);
+
+        try
+        {
+            await using (var migrationContext = _fixture.CreateContext())
+            {
+                await migrationContext.Database.MigrateAsync();
+            }
+
+            var configuration = new ConfigurationBuilder()
+                .AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["Meldeplattform:Identity:EnableBootstrapAdmin"] = "true",
+                    ["Meldeplattform:Identity:BootstrapAdminUserName"] = userName
+                })
+                .Build();
+
+            var services = new ServiceCollection();
+            services.AddSingleton<IConfiguration>(configuration);
+            services.AddLogging();
+            services.AddInfrastructure(_fixture.ConnectionString);
+            services.AddScoped<BootstrapAdminSeeder>();
+
+            await using var provider = services.BuildServiceProvider();
+            await using var scope = provider.CreateAsyncScope();
+            var dbContext = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            await dbContext.Database.ExecuteSqlRawAsync(
+                """
+                TRUNCATE TABLE
+                    "AspNetUserPasskeys",
+                    "AspNetUserTokens",
+                    "AspNetUserRoles",
+                    "AspNetUserLogins",
+                    "AspNetUserClaims",
+                    "AspNetRoleClaims",
+                    "AspNetRoles",
+                    "AspNetUsers"
+                RESTART IDENTITY CASCADE
+                """);
+
+            var seeder = scope.ServiceProvider.GetRequiredService<BootstrapAdminSeeder>();
+            await seeder.SeedAsync();
+
+            var userManager = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+            var user = await userManager.FindByNameAsync(userName);
+
+            Assert.NotNull(user);
+            Assert.True(user!.EmailConfirmed);
+            Assert.True(user.IsActive);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("MELDEPLATTFORM_BOOTSTRAP_ADMIN_PASSWORD", previousPassword);
+        }
     }
 }
 

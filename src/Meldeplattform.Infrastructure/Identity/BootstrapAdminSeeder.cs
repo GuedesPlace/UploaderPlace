@@ -35,8 +35,8 @@ public sealed class BootstrapAdminSeeder(
             Id = Guid.NewGuid(),
             UserName = userName,
             Email = userName,
-            EmailConfirmed = false,
-            IsActive = false
+            EmailConfirmed = true,
+            IsActive = true
         };
 
         var result = await userManager.CreateAsync(user, password);

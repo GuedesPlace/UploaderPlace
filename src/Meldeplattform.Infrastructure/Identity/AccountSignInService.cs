@@ -20,11 +20,6 @@ public sealed class AccountSignInService(
             return AccountSignInResult.InvalidCredentials;
         }
 
-        if (await userManager.IsLockedOutAsync(user))
-        {
-            return AccountSignInResult.LockedOut;
-        }
-
         var result = await signInManager.PasswordSignInAsync(
             user,
             password,
