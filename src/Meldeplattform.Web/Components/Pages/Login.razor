@@ -34,6 +34,14 @@
 
 <form id="passkey-form" @formname="passkey-login" method="post" action="/auth/passkey/sign-in">
     <AntiforgeryToken />
+    <div>
+        <label for="passkey-username">Benutzername für den Passkey</label>
+        <input id="passkey-username"
+               name="username"
+               autocomplete="username webauthn"
+               placeholder="Benutzername"
+               required />
+    </div>
     <input id="passkey-credential" name="CredentialJson" type="hidden" />
     <button type="button" @onclick="SignInWithPasskey">Mit Passkey anmelden</button>
 </form>
@@ -47,7 +55,7 @@
     {
         try
         {
-            await JS.InvokeVoidAsync("MeldeplattformPasskeys.signIn", "username", "passkey-form", "passkey-credential");
+            await JS.InvokeVoidAsync("MeldeplattformPasskeys.initiatePasskeyLogin", "passkey-form", "passkey-credential");
         }
         catch (JSException exception)
         {

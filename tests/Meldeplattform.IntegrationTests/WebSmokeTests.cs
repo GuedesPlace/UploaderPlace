@@ -72,6 +72,20 @@ public sealed class WebSmokeTests : IClassFixture<IdentityWebApplicationFactory>
         Assert.True(loginResponse.IsSuccessStatusCode);
         Assert.True(mfaResponse.IsSuccessStatusCode);
     }
+
+    [Fact]
+    public async Task LoginPage_RendersSeparatePasskeyUsernameField()
+    {
+        using var client = _factory.CreateClient();
+
+        using var response = await client.GetAsync("/auth/login");
+        var html = await response.Content.ReadAsStringAsync();
+
+        Assert.True(response.IsSuccessStatusCode);
+        Assert.Contains("id=\"username\"", html);
+        Assert.Contains("id=\"passkey-username\"", html);
+        Assert.DoesNotContain("id=\"username\" id=\"username\"", html);
+    }
 }
 
 public sealed class IdentityWebApplicationFactory : WebApplicationFactory<Program>

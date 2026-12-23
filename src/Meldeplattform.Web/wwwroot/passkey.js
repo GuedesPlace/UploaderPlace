@@ -90,6 +90,10 @@ window.MeldeplattformPasskeys = {
         form.submit();
     },
 
+    async initiatePasskeyLogin(formId, credentialElementId) {
+        await this.signIn("passkey-username", formId, credentialElementId);
+    },
+
     async create(formId, credentialElementId) {
         if (!window.PublicKeyCredential ||
             typeof PublicKeyCredential.parseCreationOptionsFromJSON !== "function") {
