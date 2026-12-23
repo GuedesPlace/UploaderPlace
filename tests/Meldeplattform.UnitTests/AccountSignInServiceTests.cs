@@ -7,6 +7,8 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using Meldeplattform.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
 
 namespace Meldeplattform.UnitTests;
 
@@ -164,6 +166,10 @@ public sealed class AccountSignInServiceTests
         return new AccountSignInService(
             signInManager,
             userManager,
+            new ApplicationDbContext(
+                new DbContextOptionsBuilder<ApplicationDbContext>()
+                    .UseNpgsql("Host=localhost;Database=meldeplattform_unit")
+                    .Options),
             accessor ?? new HttpContextAccessor { HttpContext = new DefaultHttpContext() },
             NullLogger<AccountSignInService>.Instance);
     }

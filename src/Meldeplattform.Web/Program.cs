@@ -13,6 +13,9 @@ using Meldeplattform.Web.Identity;
 using System.Text.RegularExpressions;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.RateLimiting;
+using System.Data;
+using Meldeplattform.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
 const string MfaRateLimitPolicy = "mfa-verification";
@@ -259,6 +262,7 @@ app.MapPost("/auth/passkey/attest", async (
     HttpContext httpContext,
     UserManager<ApplicationUser> userManager,
     SignInManager<ApplicationUser> signInManager,
+    ApplicationDbContext dbContext,
     PasskeyAttestationRequest request,
     CancellationToken cancellationToken) =>
 {
@@ -273,26 +277,37 @@ app.MapPost("/auth/passkey/attest", async (
         return Results.Redirect("/auth/login");
     }
 
+    await using var transaction = await dbContext.Database.BeginTransactionAsync(
+        IsolationLevel.Serializable,
+        cancellationToken);
+    await dbContext.Database.ExecuteSqlInterpolatedAsync(
+        $"""SELECT "Id" FROM "AspNetUsers" WHERE "Id" = {user.Id} FOR UPDATE""",
+        cancellationToken);
+
     var passkeys = await userManager.GetPasskeysAsync(user);
     if (passkeys.Count >= maxPasskeysPerUser)
     {
+        await transaction.RollbackAsync(cancellationToken);
         return Results.Redirect("/auth/mfa/passkey?error=limit");
     }
 
     var attestation = await signInManager.PerformPasskeyAttestationAsync(request.CredentialJson);
     if (!attestation.Succeeded)
     {
+        await transaction.RollbackAsync(cancellationToken);
         return Results.Redirect("/auth/mfa/passkey?error=invalid");
     }
 
     var addResult = await userManager.AddOrUpdatePasskeyAsync(user, attestation.Passkey);
     if (!addResult.Succeeded)
     {
+        await transaction.RollbackAsync(cancellationToken);
         return Results.Redirect("/auth/mfa/passkey?error=invalid");
     }
 
     await userManager.UpdateSecurityStampAsync(user);
     await signInManager.RefreshSignInAsync(user);
+    await transaction.CommitAsync(cancellationToken);
     return Results.Redirect("/auth/mfa/setup-required");
 }).RequireAuthorization(AuthorizationPolicies.ActiveAccount)
   .RequireRateLimiting(PasskeyRateLimitPolicy)

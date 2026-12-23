@@ -1,14 +1,19 @@
 using Meldeplattform.Application.Identity;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Http;
-using System.Security.Claims;
 using Microsoft.Extensions.Logging;
+using System.Security.Claims;
+using System.Buffers.Text;
+using System.Text.Json;
+using Meldeplattform.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
 
 namespace Meldeplattform.Infrastructure.Identity;
 
 public sealed class AccountSignInService(
     SignInManager<ApplicationUser> signInManager,
     UserManager<ApplicationUser> userManager,
+    ApplicationDbContext dbContext,
     IHttpContextAccessor httpContextAccessor,
     ILogger<AccountSignInService> logger) : IAccountSignInService
 {
@@ -56,28 +61,47 @@ public sealed class AccountSignInService(
         var result = await signInManager.PasskeySignInAsync(credentialJson);
         if (result.Succeeded)
         {
-            var principal = httpContextAccessor.HttpContext?.User;
-            var userId = principal?.FindFirstValue(ClaimTypes.NameIdentifier);
-            if (Guid.TryParse(userId, out var id))
+            ApplicationUser? user = null;
+            var credentialId = TryReadCredentialId(credentialJson);
+            if (credentialId is not null)
             {
-                var user = await userManager.FindByIdAsync(id.ToString());
-                if (user is null || !user.IsActive || !user.EmailConfirmed)
+                var passkeys = await dbContext
+                    .Set<IdentityUserPasskey<Guid>>()
+                    .AsNoTracking()
+                    .ToListAsync(cancellationToken);
+                var passkey = passkeys.FirstOrDefault(item =>
+                    item.CredentialId.AsSpan().SequenceEqual(credentialId));
+                if (passkey is not null)
                 {
-                    logger.LogWarning(
-                        "Passkey sign-in rejected after assertion because user '{UserId}' is inactive or unconfirmed.",
-                        id);
+                    user = await userManager.FindByIdAsync(passkey.UserId.ToString());
+                }
+            }
+
+            if (user is null)
+            {
+                var principalUserId = httpContextAccessor.HttpContext?.User.FindFirstValue(ClaimTypes.NameIdentifier);
+                if (Guid.TryParse(principalUserId, out var principalId))
+                {
+                    user = await userManager.FindByIdAsync(principalId.ToString());
+                }
+                if (user is null)
+                {
+                    logger.LogWarning("Passkey sign-in rejected because no passkey owner could be resolved.");
                     await signInManager.SignOutAsync();
                     return AccountSignInResult.InvalidCredentials;
                 }
             }
-            else
+
+            if (!user.IsActive || !user.EmailConfirmed)
             {
-                logger.LogWarning("Passkey sign-in rejected because no authenticated user principal is present.");
+                logger.LogWarning(
+                    "Passkey sign-in rejected after assertion because user '{UserId}' is inactive or unconfirmed.",
+                    user.Id);
                 await signInManager.SignOutAsync();
                 return AccountSignInResult.InvalidCredentials;
             }
 
-            logger.LogInformation("Passkey sign-in succeeded for user '{UserId}'.", id);
+            logger.LogInformation("Passkey sign-in succeeded for user '{UserId}'.", user.Id);
             return AccountSignInResult.Succeeded;
         }
 
@@ -91,6 +115,31 @@ public sealed class AccountSignInService(
             : result.RequiresTwoFactor
                 ? AccountSignInResult.RequiresTwoFactor
                 : AccountSignInResult.InvalidCredentials;
+    }
+
+    private static byte[]? TryReadCredentialId(string credentialJson)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(credentialJson);
+            if (!document.RootElement.TryGetProperty("id", out var idElement))
+            {
+                return null;
+            }
+
+            var encodedId = idElement.GetString();
+            return string.IsNullOrWhiteSpace(encodedId)
+                ? null
+                : Base64Url.DecodeFromChars(encodedId);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+        catch (FormatException)
+        {
+            return null;
+        }
     }
 
     public Task SignOutAsync(CancellationToken cancellationToken = default)
