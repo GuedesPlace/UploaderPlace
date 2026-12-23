@@ -1,0 +1,90 @@
+@page "/account/profile"
+@attribute [Authorize(Policy = AuthorizationPolicies.ActiveMfaAccount)]
+@rendermode InteractiveServer
+@inject AuthenticationStateProvider AuthenticationStateProvider
+@inject IUserAdministrationService UserAdministration
+
+<PageTitle>Mein Profil</PageTitle>
+<h1>Mein Profil</h1>
+
+@if (!string.IsNullOrWhiteSpace(StatusMessage))
+{
+    <div role="status">@StatusMessage</div>
+}
+
+<EditForm Model="@Model" OnValidSubmit="SaveProfile" FormName="profile">
+    <DataAnnotationsValidator />
+    <ValidationSummary />
+
+    <div>
+        <label for="profile-username">Benutzername</label>
+        <InputText id="profile-username" @bind-Value="Model.UserName" />
+    </div>
+    <div>
+        <label for="profile-email">E-Mail</label>
+        <InputText id="profile-email" @bind-Value="Model.Email" />
+    </div>
+    <div>
+        <label for="profile-phone">Telefonnummer</label>
+        <InputText id="profile-phone" @bind-Value="Model.PhoneNumber" />
+    </div>
+    <button type="submit">Profil speichern</button>
+</EditForm>
+
+@code {
+    private ProfileModel Model { get; } = new();
+    private string? StatusMessage { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        var state = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+        var idValue = state.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+        if (!Guid.TryParse(idValue, out var userId))
+        {
+            return;
+        }
+
+        var profile = (await UserAdministration.ListUsersAsync(
+            userId,
+            CancellationToken.None)).SingleOrDefault(item => item.Id == userId);
+        if (profile is not null)
+        {
+            Model.UserName = profile.UserName;
+            Model.Email = profile.Email;
+            Model.PhoneNumber = profile.PhoneNumber;
+        }
+    }
+
+    private async Task SaveProfile()
+    {
+        var state = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+        var idValue = state.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+        if (!Guid.TryParse(idValue, out var userId))
+        {
+            StatusMessage = "Profil konnte nicht gespeichert werden.";
+            return;
+        }
+
+        StatusMessage = await UserAdministration.UpdateProfileAsync(
+            userId,
+            userId,
+            Model.UserName,
+            Model.Email,
+            Model.PhoneNumber,
+            CancellationToken.None)
+            ? "Profil gespeichert."
+            : "Profil konnte nicht gespeichert werden.";
+    }
+
+    private sealed class ProfileModel
+    {
+        [System.ComponentModel.DataAnnotations.Required]
+        public string UserName { get; set; } = string.Empty;
+
+        [System.ComponentModel.DataAnnotations.Required]
+        [System.ComponentModel.DataAnnotations.EmailAddress]
+        public string Email { get; set; } = string.Empty;
+
+        public string? PhoneNumber { get; set; }
+    }
+}

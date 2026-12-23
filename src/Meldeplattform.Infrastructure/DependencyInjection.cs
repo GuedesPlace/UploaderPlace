@@ -33,6 +33,7 @@ public static class DependencyInjection
         services.AddScoped<IUnitOfWork>(provider =>
             provider.GetRequiredService<ApplicationDbContext>());
         services.AddScoped<IAccountSignInService, AccountSignInService>();
+        services.AddScoped<IUserAdministrationService, UserAdministrationService>();
         services.AddScoped<AuthorizationPrincipalVerifier>();
         services.AddScoped<IAuthorizationHandler, ActiveAccountAuthorizationHandler>();
         services.AddScoped<IAuthorizationHandler, MfaAuthorizationHandler>();

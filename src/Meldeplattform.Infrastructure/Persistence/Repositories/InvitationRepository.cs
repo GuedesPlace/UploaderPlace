@@ -32,4 +32,34 @@ public sealed class InvitationRepository : IInvitationRepository
     {
         _dbContext.Invitations.Add(invitation);
     }
+
+    public Task<Invitation?> FindByIdAsync(
+        Guid invitationId,
+        CancellationToken cancellationToken = default)
+    {
+        return _dbContext.Invitations
+            .Include(invitation => invitation.GroupSelections)
+            .Include(invitation => invitation.SurveySelections)
+            .SingleOrDefaultAsync(
+                invitation => invitation.Id == invitationId,
+                cancellationToken);
+    }
+
+    public async Task RevokeAsync(
+        Guid invitationId,
+        DateTimeOffset revokedAtUtc,
+        CancellationToken cancellationToken = default)
+    {
+        var invitation = await _dbContext.Invitations
+            .SingleOrDefaultAsync(
+                item => item.Id == invitationId,
+                cancellationToken);
+        if (invitation is null)
+        {
+            return;
+        }
+
+        invitation.Revoke(revokedAtUtc);
+        await _dbContext.SaveChangesAsync(cancellationToken);
+    }
 }

@@ -1,0 +1,218 @@
+@page "/admin/users"
+@attribute [Authorize(Policy = AuthorizationPolicies.AdminOnly)]
+@rendermode InteractiveServer
+@inject AuthenticationStateProvider AuthenticationStateProvider
+@inject IUserAdministrationService UserAdministration
+@inject ApplicationDbContext DbContext
+
+<PageTitle>Benutzerverwaltung</PageTitle>
+<h1>Benutzerverwaltung</h1>
+
+@if (!string.IsNullOrWhiteSpace(StatusMessage))
+{
+    <div role="status">@StatusMessage</div>
+}
+
+<h2>Benutzer einladen</h2>
+<EditForm Model="@InvitationModel" OnValidSubmit="CreateInvitation" FormName="invite-user">
+    <DataAnnotationsValidator />
+    <ValidationSummary />
+    <div>
+        <label for="invite-username">Benutzername</label>
+        <InputText id="invite-username" @bind-Value="InvitationModel.UserName" />
+    </div>
+    <div>
+        <label for="invite-email">E-Mail</label>
+        <InputText id="invite-email" @bind-Value="InvitationModel.Email" />
+    </div>
+    <div>
+        <label for="invite-phone">Telefonnummer</label>
+        <InputText id="invite-phone" @bind-Value="InvitationModel.PhoneNumber" />
+    </div>
+    <div>
+        <label for="invite-group">Reporter-Gruppe</label>
+        <select id="invite-group" @bind="SelectedGroupId">
+            <option value="">Gruppe auswählen</option>
+            @foreach (var group in ActiveGroups)
+            {
+                <option value="@group.Id">@group.Name</option>
+            }
+        </select>
+    </div>
+    <button type="submit">Einladung erstellen</button>
+</EditForm>
+
+<h2>Konten</h2>
+@if (Users.Count == 0)
+{
+    <p>Keine Konten vorhanden.</p>
+}
+else
+{
+    <table>
+        <thead>
+            <tr><th>Benutzername</th><th>E-Mail</th><th>Status</th><th>Aktion</th></tr>
+        </thead>
+        <tbody>
+            @foreach (var user in Users)
+            {
+                <tr>
+                    <td>@user.UserName</td>
+                    <td>@user.Email</td>
+                    <td>@(user.IsActive ? "aktiv" : "gesperrt")</td>
+                    <td>
+                        <button type="button" @onclick="() => SetActive(user.Id, !user.IsActive)">
+                            @(user.IsActive ? "Sperren" : "Freischalten")
+                        </button>
+                        <button type="button" @onclick="() => ResetModel.TargetUserId = user.Id">
+                            Passwort/MFA zurücksetzen
+                        </button>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@if (ResetModel.TargetUserId is not null)
+{
+    <h2>Kontowiederherstellung</h2>
+    <EditForm Model="@ResetModel" OnValidSubmit="ResetPassword" FormName="reset-password">
+        <DataAnnotationsValidator />
+        <ValidationSummary />
+        <div>
+            <label for="reset-password">Neues temporäres Passwort</label>
+            <InputText id="reset-password" @bind-Value="ResetModel.NewPassword" type="password" />
+        </div>
+        <button type="submit">Zurücksetzen und MFA erneuern lassen</button>
+    </EditForm>
+}
+
+@code {
+    private InviteInputModel InvitationModel { get; } = new();
+    private Guid? SelectedGroupId { get; set; }
+    private IReadOnlyCollection<UserProfile> Users { get; set; } = [];
+    private IReadOnlyCollection<ReporterGroup> ActiveGroups { get; set; } = [];
+    private string? StatusMessage { get; set; }
+    private ResetInputModel ResetModel { get; } = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await RefreshAsync();
+    }
+
+    private async Task RefreshAsync()
+    {
+        var actorId = await GetActorIdAsync();
+        if (actorId is null)
+        {
+            return;
+        }
+
+        Users = await UserAdministration.ListUsersAsync(actorId.Value, CancellationToken.None);
+        ActiveGroups = await DbContext.ReporterGroups
+            .AsNoTracking()
+            .Where(group => group.IsActive)
+            .OrderBy(group => group.Name)
+            .ToListAsync();
+    }
+
+    private async Task CreateInvitation()
+    {
+        var actorId = await GetActorIdAsync();
+        if (actorId is null || SelectedGroupId is null)
+        {
+            StatusMessage = "Einladung konnte nicht erstellt werden.";
+            return;
+        }
+
+        try
+        {
+            var result = await UserAdministration.CreateInvitationAsync(
+                actorId.Value,
+                InvitationModel.UserName,
+                InvitationModel.Email,
+                InvitationModel.PhoneNumber,
+                [SelectedGroupId.Value],
+                null,
+                CancellationToken.None);
+            StatusMessage =
+                $"Einladung erstellt. Token nur über einen getrennten sicheren Kanal übergeben: {result.Token}";
+            InvitationModel.UserName = string.Empty;
+            InvitationModel.Email = string.Empty;
+            InvitationModel.PhoneNumber = null;
+            SelectedGroupId = null;
+            await RefreshAsync();
+        }
+        catch (Exception)
+        {
+            StatusMessage = "Einladung konnte nicht erstellt werden.";
+        }
+    }
+
+    private async Task SetActive(Guid userId, bool isActive)
+    {
+        var actorId = await GetActorIdAsync();
+        if (actorId is null)
+        {
+            return;
+        }
+
+        StatusMessage = await UserAdministration.SetAccountActiveAsync(
+            actorId.Value,
+            userId,
+            isActive,
+            CancellationToken.None)
+            ? "Kontostatus geändert."
+            : "Kontostatus konnte nicht geändert werden.";
+        await RefreshAsync();
+    }
+
+    private async Task ResetPassword()
+    {
+        var actorId = await GetActorIdAsync();
+        if (actorId is null || ResetModel.TargetUserId is null)
+        {
+            StatusMessage = "Kontowiederherstellung konnte nicht gestartet werden.";
+            return;
+        }
+
+        StatusMessage = await UserAdministration.ResetPasswordAsync(
+            actorId.Value,
+            ResetModel.TargetUserId.Value,
+            ResetModel.NewPassword,
+            CancellationToken.None)
+            ? "Passwort zurückgesetzt. Konto bleibt bis zur MFA-Neueinrichtung gesperrt."
+            : "Kontowiederherstellung konnte nicht durchgeführt werden.";
+        ResetModel.TargetUserId = null;
+        ResetModel.NewPassword = string.Empty;
+        await RefreshAsync();
+    }
+
+    private async Task<Guid?> GetActorIdAsync()
+    {
+        var state = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+        var idValue = state.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+        return Guid.TryParse(idValue, out var id) ? id : null;
+    }
+
+    private sealed class InviteInputModel
+    {
+        [System.ComponentModel.DataAnnotations.Required]
+        public string UserName { get; set; } = string.Empty;
+
+        [System.ComponentModel.DataAnnotations.Required]
+        [System.ComponentModel.DataAnnotations.EmailAddress]
+        public string Email { get; set; } = string.Empty;
+
+        public string? PhoneNumber { get; set; }
+    }
+
+    private sealed class ResetInputModel
+    {
+        public Guid? TargetUserId { get; set; }
+
+        [System.ComponentModel.DataAnnotations.Required]
+        public string NewPassword { get; set; } = string.Empty;
+    }
+}
