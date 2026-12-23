@@ -169,6 +169,20 @@ Operationen wird stattdessen die benannte Policy `ActiveMfaAccount` explizit ein
 Der Logout-Endpunkt bleibt absichtlich bei `Authenticated`, weil hier kein zusätzlicher
 MFA-Schutz benötigt wird.
 
+## ADR-017 – MFA als Primär- und Zweitfaktorpfad
+
+**Entschieden:** Passkey mit Benutzerverifikation ist der bevorzugte primäre
+Authentisierungspfad. Passwort plus TOTP ist der ausdrückliche Alternative-Pfad.
+Recovery-Codes lösen keine Sitzung aus und erlauben ausschließlich die kontrollierte
+Neuregistrierung eines Faktors.
+**Begründung:** Identity .NET 10 behandelt Passkeys als eigenen primären Faktor und nicht
+als generischen 2FA-Schritt. TOTP bleibt für Konten mit Passwortpfad erhalten.
+**Alternative:** Passkey künstlich hinter TOTP hängen (verworfen, da der Security-Pfad
+keine echte Passkey-Primärauthentisierung bildet).
+**Folge:** MFA-Konfiguration wird vor sensiblen Operationen geprüft. Session-Cookies
+erhalten absolute und idle Laufzeiten; Security-Stamp- und Faktoränderungen widerrufen
+bestehende Sitzungen.
+
 ## Offene Entscheidungen
 
 Die Entscheidungen müssen vor der jeweils genannten Phase getroffen und hier protokolliert

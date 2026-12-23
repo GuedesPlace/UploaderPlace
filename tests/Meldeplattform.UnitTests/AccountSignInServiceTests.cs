@@ -98,6 +98,30 @@ public sealed class AccountSignInServiceTests
         Assert.Equal(AccountSignInResult.LockedOut, result);
         Assert.Equal(1, signInManager.PasswordSignInCallCount);
     }
+
+    [Fact]
+    public async Task PasswordSignInAsync_WithTwoFactorRequired_ReturnsRequiresTwoFactor()
+    {
+        var user = new ApplicationUser
+        {
+            Id = Guid.NewGuid(),
+            UserName = "active",
+            IsActive = true
+        };
+        var userManager = new StubUserManager
+        {
+            FoundUser = user
+        };
+        var signInManager = new StubSignInManager(userManager)
+        {
+            PasswordSignInResult = SignInResult.TwoFactorRequired
+        };
+        var service = new AccountSignInService(signInManager, userManager);
+
+        var result = await service.PasswordSignInAsync("active", "valid-password");
+
+        Assert.Equal(AccountSignInResult.RequiresTwoFactor, result);
+    }
 }
 
 internal sealed class StubUserManager : UserManager<ApplicationUser>

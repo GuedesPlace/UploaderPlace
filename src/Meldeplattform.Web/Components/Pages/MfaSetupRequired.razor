@@ -1,0 +1,11 @@
+@page "/auth/mfa/setup-required"
+@attribute [Authorize]
+
+<PageTitle>MFA-Einrichtung erforderlich</PageTitle>
+
+<h1>MFA-Einrichtung erforderlich</h1>
+<p>Mindestens ein MFA-Faktor muss eingerichtet und geprüft sein.</p>
+<ul>
+    <li><a href="/auth/mfa/passkey">Passkey mit Benutzerverifikation einrichten</a></li>
+    <li><a href="/auth/mfa/totp">Authenticator-App (TOTP) einrichten</a></li>
+</ul>
