@@ -136,6 +136,27 @@ Der Task **Set up local PostgreSQL** führt den Provisionierer mit `--migrate` a
 Beim Öffnen des Repositorys empfiehlt VS Code außerdem die GitHub-Pull-Requests-, Copilot-
 Chat- und C#-Erweiterungen.
 
+## Lokalen Testserver starten
+
+Nach dem PostgreSQL-Setup kann die Webanwendung über ein Skript gestartet werden:
+
+```bash
+./scripts/start-local-test-server.sh
+```
+
+Optional kann ein Bootstrap-Admin für lokale Login-Tests aktiviert werden:
+
+```bash
+export MELDEPLATTFORM_BOOTSTRAP_ADMIN_PASSWORD='<starkes-lokales-passwort>'
+./scripts/start-local-test-server.sh --bootstrap-admin
+```
+
+Mit `--url` lässt sich die Listener-URL überschreiben (Standard: `http://localhost:5121`):
+
+```bash
+./scripts/start-local-test-server.sh --url http://localhost:5210
+```
+
 ## PostgreSQL-Tests ausführen
 
 Nach dem Laden der verwalteten lokalen Variablen:
