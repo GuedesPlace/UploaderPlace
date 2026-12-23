@@ -26,9 +26,14 @@ public sealed class ApplicationDbContext : IdentityDbContext<
     public DbSet<Report> Reports => Set<Report>();
     public DbSet<UploadedFile> UploadedFiles => Set<UploadedFile>();
     public DbSet<Result> Results => Set<Result>();
-    public DbSet<ResultRecipient> ResultRecipients => Set<ResultRecipient>();
     public DbSet<Invitation> Invitations => Set<Invitation>();
     public DbSet<AuditEvent> AuditEvents => Set<AuditEvent>();
+    public DbSet<ReporterGroup> ReporterGroups => Set<ReporterGroup>();
+    public DbSet<ReporterGroupMembership> ReporterGroupMemberships => Set<ReporterGroupMembership>();
+    public DbSet<Survey> Surveys => Set<Survey>();
+    public DbSet<SurveyParticipant> SurveyParticipants => Set<SurveyParticipant>();
+    public DbSet<InvitationGroupSelection> InvitationGroupSelections => Set<InvitationGroupSelection>();
+    public DbSet<InvitationSurveySelection> InvitationSurveySelections => Set<InvitationSurveySelection>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

@@ -3,6 +3,7 @@ namespace Meldeplattform.Domain;
 public sealed class Report
 {
     public Guid Id { get; private init; } = Guid.NewGuid();
+    public Guid SurveyId { get; private init; }
     public Guid OwnerUserId { get; private init; }
     public DateTimeOffset CreatedAtUtc { get; private init; }
     public DateTimeOffset UpdatedAtUtc { get; private set; }
@@ -17,10 +18,12 @@ public sealed class Report
     {
     }
 
-    public Report(Guid ownerUserId, string description, DateTimeOffset createdAtUtc)
+    public Report(Guid surveyId, Guid ownerUserId, string description, DateTimeOffset createdAtUtc)
     {
+        ArgumentOutOfRangeException.ThrowIfEqual(surveyId, Guid.Empty);
         ArgumentOutOfRangeException.ThrowIfEqual(ownerUserId, Guid.Empty);
 
+        SurveyId = surveyId;
         OwnerUserId = ownerUserId;
         Description = description.Trim();
         CreatedAtUtc = createdAtUtc.ToUniversalTime();

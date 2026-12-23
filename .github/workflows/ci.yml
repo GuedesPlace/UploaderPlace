@@ -93,8 +93,8 @@ jobs:
           done
 
           count="$(find docs/phases -maxdepth 1 -type f -name 'PHASE-*.md' | wc -l)"
-          test "$count" -eq 17 || {
-            echo "::error::Expected 17 phase specifications, found $count."
+          test "$count" -eq 18 || {
+            echo "::error::Expected 18 phase specifications, found $count."
             exit 1
           }
 

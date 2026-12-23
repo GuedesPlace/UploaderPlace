@@ -28,7 +28,8 @@ public sealed class RetentionPolicyTests
     public void Report_DoesNotExtendExpiryWhenStatusChanges()
     {
         var ownerId = Guid.NewGuid();
-        var report = new Report(ownerId, "Testmeldung", new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
+        var surveyId = Guid.NewGuid();
+        var report = new Report(surveyId, ownerId, "Testmeldung", new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
         var uploadedAt = new DateTimeOffset(2026, 2, 1, 0, 0, 0, TimeSpan.Zero);
 
         report.MarkUploaded(uploadedAt);

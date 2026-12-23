@@ -11,6 +11,7 @@ public sealed class ResultConfiguration : IEntityTypeConfiguration<Result>
         builder.ToTable("results");
         builder.HasKey(result => result.Id);
         builder.Property(result => result.Id).HasColumnName("id");
+        builder.Property(result => result.SurveyId).HasColumnName("survey_id").IsRequired();
         builder.Property(result => result.Title).HasColumnName("title").HasMaxLength(255).IsRequired();
         builder.Property(result => result.Content).HasColumnName("content").IsRequired();
         builder.Property(result => result.Status).HasColumnName("status").IsRequired();
@@ -22,7 +23,12 @@ public sealed class ResultConfiguration : IEntityTypeConfiguration<Result>
         builder.Property(result => result.WithdrawnAtUtc).HasColumnName("withdrawn_at_utc");
         builder.Property(result => result.RowVersion).IsRowVersion();
 
+        builder.HasOne<Survey>()
+            .WithMany(survey => survey.Results)
+            .HasForeignKey(result => result.SurveyId)
+            .OnDelete(DeleteBehavior.Restrict);
         builder.HasIndex(result => result.Status).HasDatabaseName("ix_results_status");
+        builder.HasIndex(result => result.SurveyId).HasDatabaseName("ix_results_survey_id");
         builder.HasIndex(result => result.PublishedAtUtc).HasDatabaseName("ix_results_published_at_utc");
         builder.ToTable(table => table.HasCheckConstraint(
             "ck_results_status",

@@ -135,6 +135,40 @@ namespace Meldeplattform.Infrastructure.Persistence.Migrations
                     b.ToTable("invitations", (string)null);
                 });
 
+            modelBuilder.Entity("Meldeplattform.Domain.InvitationGroupSelection", b =>
+                {
+                    b.Property<Guid>("InvitationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("invitation_id");
+
+                    b.Property<Guid>("ReporterGroupId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("reporter_group_id");
+
+                    b.HasKey("InvitationId", "ReporterGroupId");
+
+                    b.HasIndex("ReporterGroupId");
+
+                    b.ToTable("invitation_group_selections", (string)null);
+                });
+
+            modelBuilder.Entity("Meldeplattform.Domain.InvitationSurveySelection", b =>
+                {
+                    b.Property<Guid>("InvitationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("invitation_id");
+
+                    b.Property<Guid>("SurveyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("survey_id");
+
+                    b.HasKey("InvitationId", "SurveyId");
+
+                    b.HasIndex("SurveyId");
+
+                    b.ToTable("invitation_survey_selections", (string)null);
+                });
+
             modelBuilder.Entity("Meldeplattform.Domain.Report", b =>
                 {
                     b.Property<Guid>("Id")
@@ -175,6 +209,10 @@ namespace Meldeplattform.Infrastructure.Persistence.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("status");
 
+                    b.Property<Guid>("SurveyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("survey_id");
+
                     b.Property<DateTimeOffset>("UpdatedAtUtc")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_at_utc");
@@ -193,10 +231,86 @@ namespace Meldeplattform.Infrastructure.Persistence.Migrations
                     b.HasIndex("Status", "ExpiresAtUtc")
                         .HasDatabaseName("ix_reports_status_expires_at_utc");
 
+                    b.HasIndex("SurveyId", "OwnerUserId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_reports_survey_owner");
+
                     b.ToTable("reports", null, t =>
                         {
                             t.HasCheckConstraint("ck_reports_status", "status IN (0, 1, 2, 3, 4)");
                         });
+                });
+
+            modelBuilder.Entity("Meldeplattform.Domain.ReporterGroup", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("description");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_active");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("name");
+
+                    b.Property<uint>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at_utc");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Name", "IsActive")
+                        .IsUnique()
+                        .HasDatabaseName("ux_reporter_groups_active_name")
+                        .HasFilter("is_active = TRUE");
+
+                    b.ToTable("reporter_groups", (string)null);
+                });
+
+            modelBuilder.Entity("Meldeplattform.Domain.ReporterGroupMembership", b =>
+                {
+                    b.Property<Guid>("ReporterGroupId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("reporter_group_id");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.Property<DateTimeOffset>("JoinedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("joined_at_utc");
+
+                    b.Property<DateTimeOffset?>("LeftAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("left_at_utc");
+
+                    b.HasKey("ReporterGroupId", "UserId");
+
+                    b.HasIndex("UserId")
+                        .HasDatabaseName("ix_reporter_group_memberships_user_id");
+
+                    b.ToTable("reporter_group_memberships", (string)null);
                 });
 
             modelBuilder.Entity("Meldeplattform.Domain.Result", b =>
@@ -233,6 +347,10 @@ namespace Meldeplattform.Infrastructure.Persistence.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("status");
 
+                    b.Property<Guid>("SurveyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("survey_id");
+
                     b.Property<string>("Title")
                         .IsRequired()
                         .HasMaxLength(255)
@@ -259,32 +377,99 @@ namespace Meldeplattform.Infrastructure.Persistence.Migrations
                     b.HasIndex("Status")
                         .HasDatabaseName("ix_results_status");
 
+                    b.HasIndex("SurveyId")
+                        .HasDatabaseName("ix_results_survey_id");
+
                     b.ToTable("results", null, t =>
                         {
                             t.HasCheckConstraint("ck_results_status", "status IN (0, 1, 2, 3)");
                         });
                 });
 
-            modelBuilder.Entity("Meldeplattform.Domain.ResultRecipient", b =>
+            modelBuilder.Entity("Meldeplattform.Domain.Survey", b =>
                 {
-                    b.Property<Guid>("ResultId")
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
                         .HasColumnType("uuid")
-                        .HasColumnName("result_id");
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset?>("ClosedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("closed_at_utc");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<Guid>("CreatedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by_user_id");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("description");
+
+                    b.Property<Guid>("ReporterGroupId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("reporter_group_id");
+
+                    b.Property<uint>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("integer")
+                        .HasColumnName("status");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("title");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ReporterGroupId")
+                        .HasDatabaseName("ix_surveys_reporter_group_id");
+
+                    b.HasIndex("Status")
+                        .HasDatabaseName("ix_surveys_status");
+
+                    b.ToTable("surveys", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_surveys_status", "status IN (0, 1)");
+                        });
+                });
+
+            modelBuilder.Entity("Meldeplattform.Domain.SurveyParticipant", b =>
+                {
+                    b.Property<Guid>("SurveyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("survey_id");
 
                     b.Property<Guid>("UserId")
                         .HasColumnType("uuid")
                         .HasColumnName("user_id");
 
-                    b.Property<DateTimeOffset>("AssignedAtUtc")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("assigned_at_utc");
+                    b.Property<string>("AdmissionSource")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("admission_source");
 
-                    b.HasKey("ResultId", "UserId");
+                    b.Property<DateTimeOffset>("AdmittedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("admitted_at_utc");
+
+                    b.HasKey("SurveyId", "UserId");
 
                     b.HasIndex("UserId")
-                        .HasDatabaseName("ix_result_recipients_user_id");
+                        .HasDatabaseName("ix_survey_participants_user_id");
 
-                    b.ToTable("result_recipients", (string)null);
+                    b.ToTable("survey_participants", (string)null);
                 });
 
             modelBuilder.Entity("Meldeplattform.Domain.UploadedFile", b =>
@@ -578,15 +763,79 @@ namespace Meldeplattform.Infrastructure.Persistence.Migrations
                     b.ToTable("AspNetUserTokens", (string)null);
                 });
 
-            modelBuilder.Entity("Meldeplattform.Domain.ResultRecipient", b =>
+            modelBuilder.Entity("Meldeplattform.Domain.InvitationGroupSelection", b =>
                 {
-                    b.HasOne("Meldeplattform.Domain.Result", "Result")
-                        .WithMany("Recipients")
-                        .HasForeignKey("ResultId")
-                        .OnDelete(DeleteBehavior.Restrict)
+                    b.HasOne("Meldeplattform.Domain.Invitation", null)
+                        .WithMany("GroupSelections")
+                        .HasForeignKey("InvitationId")
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.Navigation("Result");
+                    b.HasOne("Meldeplattform.Domain.ReporterGroup", null)
+                        .WithMany()
+                        .HasForeignKey("ReporterGroupId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Meldeplattform.Domain.InvitationSurveySelection", b =>
+                {
+                    b.HasOne("Meldeplattform.Domain.Invitation", null)
+                        .WithMany("SurveySelections")
+                        .HasForeignKey("InvitationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Meldeplattform.Domain.Survey", null)
+                        .WithMany()
+                        .HasForeignKey("SurveyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Meldeplattform.Domain.Report", b =>
+                {
+                    b.HasOne("Meldeplattform.Domain.Survey", null)
+                        .WithMany("Reports")
+                        .HasForeignKey("SurveyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Meldeplattform.Domain.ReporterGroupMembership", b =>
+                {
+                    b.HasOne("Meldeplattform.Domain.ReporterGroup", null)
+                        .WithMany("Members")
+                        .HasForeignKey("ReporterGroupId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Meldeplattform.Domain.Result", b =>
+                {
+                    b.HasOne("Meldeplattform.Domain.Survey", null)
+                        .WithMany("Results")
+                        .HasForeignKey("SurveyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Meldeplattform.Domain.Survey", b =>
+                {
+                    b.HasOne("Meldeplattform.Domain.ReporterGroup", null)
+                        .WithMany("Surveys")
+                        .HasForeignKey("ReporterGroupId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Meldeplattform.Domain.SurveyParticipant", b =>
+                {
+                    b.HasOne("Meldeplattform.Domain.Survey", null)
+                        .WithMany("Participants")
+                        .HasForeignKey("SurveyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Meldeplattform.Domain.UploadedFile", b =>
@@ -711,14 +960,32 @@ namespace Meldeplattform.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Meldeplattform.Domain.Invitation", b =>
+                {
+                    b.Navigation("GroupSelections");
+
+                    b.Navigation("SurveySelections");
+                });
+
             modelBuilder.Entity("Meldeplattform.Domain.Report", b =>
                 {
                     b.Navigation("Files");
                 });
 
-            modelBuilder.Entity("Meldeplattform.Domain.Result", b =>
+            modelBuilder.Entity("Meldeplattform.Domain.ReporterGroup", b =>
                 {
-                    b.Navigation("Recipients");
+                    b.Navigation("Members");
+
+                    b.Navigation("Surveys");
+                });
+
+            modelBuilder.Entity("Meldeplattform.Domain.Survey", b =>
+                {
+                    b.Navigation("Participants");
+
+                    b.Navigation("Reports");
+
+                    b.Navigation("Results");
                 });
 #pragma warning restore 612, 618
         }

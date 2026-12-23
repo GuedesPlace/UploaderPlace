@@ -10,6 +10,8 @@ public sealed class Invitation
     public DateTimeOffset? UsedAtUtc { get; private set; }
     public Guid IssuerUserId { get; private init; }
     public bool Revoked { get; private set; }
+    public ICollection<InvitationGroupSelection> GroupSelections { get; private init; } = new List<InvitationGroupSelection>();
+    public ICollection<InvitationSurveySelection> SurveySelections { get; private init; } = new List<InvitationSurveySelection>();
 
     private Invitation()
     {
@@ -20,7 +22,9 @@ public sealed class Invitation
         byte[] tokenHash,
         Guid issuerUserId,
         DateTimeOffset createdAtUtc,
-        DateTimeOffset expiresAtUtc)
+        DateTimeOffset expiresAtUtc,
+        IReadOnlyCollection<Guid> reporterGroupIds,
+        IReadOnlyCollection<Guid>? openSurveyIds = null)
     {
         ArgumentOutOfRangeException.ThrowIfEqual(userId, Guid.Empty);
         ArgumentOutOfRangeException.ThrowIfEqual(issuerUserId, Guid.Empty);
@@ -32,11 +36,38 @@ public sealed class Invitation
         {
             throw new ArgumentException("Invitation expiry must follow creation.", nameof(expiresAtUtc));
         }
+        if (reporterGroupIds.Count == 0)
+        {
+            throw new ArgumentException("An invitation requires at least one reporter group.", nameof(reporterGroupIds));
+        }
+        if (reporterGroupIds.Any(groupId => groupId == Guid.Empty))
+        {
+            throw new ArgumentException("Invitation group IDs must be valid.", nameof(reporterGroupIds));
+        }
+        if (reporterGroupIds.Distinct().Count() != reporterGroupIds.Count)
+        {
+            throw new ArgumentException("Invitation groups must be unique.", nameof(reporterGroupIds));
+        }
+        if (openSurveyIds?.Any(surveyId => surveyId == Guid.Empty) == true)
+        {
+            throw new ArgumentException("Invitation survey IDs must be valid.", nameof(openSurveyIds));
+        }
+        if (openSurveyIds is not null &&
+            openSurveyIds.Distinct().Count() != openSurveyIds.Count)
+        {
+            throw new ArgumentException("Invitation surveys must be unique.", nameof(openSurveyIds));
+        }
 
         UserId = userId;
         TokenHash = tokenHash;
         IssuerUserId = issuerUserId;
         CreatedAtUtc = createdAtUtc.ToUniversalTime();
         ExpiresAtUtc = expiresAtUtc.ToUniversalTime();
+        GroupSelections = reporterGroupIds
+            .Select(groupId => new InvitationGroupSelection(Id, groupId))
+            .ToList();
+        SurveySelections = (openSurveyIds ?? [])
+            .Select(surveyId => new InvitationSurveySelection(Id, surveyId))
+            .ToList();
     }
 }
