@@ -22,10 +22,18 @@ aus scripts/setup-postgres-dev.sh.
 
 Optionen:
   --bootstrap-admin  Aktiviert Bootstrap-Admin beim Start.
-                     Erwartet MELDEPLATTFORM_BOOTSTRAP_ADMIN_PASSWORD in der Umgebung.
+                     Das Passwort wird automatisch generiert und ausgegeben.
   --url URL          Überschreibt ASPNETCORE_URLS (Standard: ${LOCAL_URL}).
   -h, --help         Zeigt diese Hilfe an.
 EOF
+}
+
+generate_bootstrap_password() {
+    local random_part
+    random_part="$(od -An -N14 -tx1 /dev/urandom | tr -d '[:space:]')" ||
+        fail "Bootstrap-Admin-Passwort konnte nicht generiert werden."
+    [[ ${#random_part} -eq 28 ]] || fail "Bootstrap-Admin-Passwort konnte nicht generiert werden."
+    printf 'Aa1!%s' "$random_part"
 }
 
 while (($# > 0)); do
@@ -58,12 +66,20 @@ set -a
 set +a
 
 if [[ "$ENABLE_BOOTSTRAP_ADMIN" == "true" ]]; then
-    : "${MELDEPLATTFORM_BOOTSTRAP_ADMIN_PASSWORD:?MELDEPLATTFORM_BOOTSTRAP_ADMIN_PASSWORD muss gesetzt sein.}"
+    MELDEPLATTFORM_BOOTSTRAP_ADMIN_PASSWORD="$(generate_bootstrap_password)"
+    export MELDEPLATTFORM_BOOTSTRAP_ADMIN_PASSWORD
     export Meldeplattform__Identity__EnableBootstrapAdmin=true
     export Meldeplattform__Identity__BootstrapAdminUserName="${MELDEPLATTFORM_BOOTSTRAP_ADMIN_USERNAME:-admin@example.local}"
+
+    printf 'Bootstrap-Admin aktiviert.\n'
+    printf 'Benutzername: %s\n' "$Meldeplattform__Identity__BootstrapAdminUserName"
+    printf 'Passwort: %s\n' "$MELDEPLATTFORM_BOOTSTRAP_ADMIN_PASSWORD"
 fi
 
 export ASPNETCORE_URLS="$LOCAL_URL"
+export ASPNETCORE_ENVIRONMENT="${ASPNETCORE_ENVIRONMENT:-Development}"
 
 printf 'Starte lokalen Testserver auf %s\n' "$ASPNETCORE_URLS"
-exec dotnet run --project "${REPOSITORY_ROOT}/src/Meldeplattform.Web/Meldeplattform.Web.csproj"
+exec dotnet run \
+    --no-launch-profile \
+    --project "${REPOSITORY_ROOT}/src/Meldeplattform.Web/Meldeplattform.Web.csproj"

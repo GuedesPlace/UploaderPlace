@@ -147,9 +147,11 @@ Nach dem PostgreSQL-Setup kann die Webanwendung über ein Skript gestartet werde
 Optional kann ein Bootstrap-Admin für lokale Login-Tests aktiviert werden:
 
 ```bash
-export MELDEPLATTFORM_BOOTSTRAP_ADMIN_PASSWORD='<starkes-lokales-passwort>'
 ./scripts/start-local-test-server.sh --bootstrap-admin
 ```
+
+Dabei generiert das Skript automatisch ein starkes Passwort und gibt Benutzername sowie
+Passwort im Terminal aus.
 
 Mit `--url` lässt sich die Listener-URL überschreiben (Standard: `http://localhost:5121`):
 
