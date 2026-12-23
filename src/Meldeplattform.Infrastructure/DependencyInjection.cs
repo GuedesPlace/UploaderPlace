@@ -45,7 +45,7 @@ public static class DependencyInjection
         {
             options.DefaultPolicy = new AuthorizationPolicyBuilder()
                 .RequireAuthenticatedUser()
-                .AddRequirements(new ActiveAccountRequirement(), new MfaConfiguredRequirement())
+                .AddRequirements(new ActiveAccountRequirement())
                 .Build();
 
             options.AddPolicy(AuthorizationPolicies.Authenticated, policy =>

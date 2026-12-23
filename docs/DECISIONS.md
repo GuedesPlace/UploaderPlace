@@ -155,9 +155,19 @@ Endpoint- und Fachprüfungen. Serverseitige Prüfung bleibt für jeden Resource-
 verbindlich.
 **Alternative:** Nur Rollenattribute oder ausschließlich UI-Ausblendung (verworfen wegen
 unvollständiger Schutzwirkung und IDOR-Risiko).
-**Folge:** Standardmäßig wird ein aktiver MFA-konfigurierter Principal verlangt. Blazor
+**Folge:** Standardmäßig wird ein aktiver Principal verlangt; MFA wird über die explizite
+Policy `ActiveMfaAccount` für sensitive Operationen erzwungen. Blazor
 `AuthorizeRouteView` und Endpunkt-Policies verwenden dieselben Guards. Ressourcenspezifische
 Entscheidungen berücksichtigen Umfrage-Snapshot, Eigentümer, Status und Ablauf.
+
+### ADR-016 Nachtrag (Phase 04 Hotfix)
+
+Die `DefaultPolicy` verlangt bewusst nur `ActiveAccountRequirement` und **keine**
+MFA-Anforderung. Hintergrund ist das MFA-Onboarding in Phase 05: Benutzer müssen sich vor
+konfigurierter MFA anmelden und Einrichtungsabläufe erreichen können. Für sensitive
+Operationen wird stattdessen die benannte Policy `ActiveMfaAccount` explizit eingesetzt.
+Der Logout-Endpunkt bleibt absichtlich bei `Authenticated`, weil hier kein zusätzlicher
+MFA-Schutz benötigt wird.
 
 ## Offene Entscheidungen
 
