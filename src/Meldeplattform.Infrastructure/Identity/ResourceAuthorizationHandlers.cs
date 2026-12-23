@@ -2,6 +2,8 @@ using Meldeplattform.Application.Authorization;
 using Meldeplattform.Domain;
 using Meldeplattform.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.EntityFrameworkCore;
 
 namespace Meldeplattform.Infrastructure.Identity;
@@ -15,7 +17,20 @@ public sealed class GroupManagementAuthorizationHandler(
         GroupManagementRequirement requirement,
         ReporterGroup resource)
     {
-        var user = await principalVerifier.GetAuthorizedUserAsync(context.User);
+        await HandleRequirementAsync(
+            context,
+            requirement,
+            resource,
+            AuthorizationCancellationTokenResolver.Resolve(context));
+    }
+
+    private async Task HandleRequirementAsync(
+        AuthorizationHandlerContext context,
+        GroupManagementRequirement requirement,
+        ReporterGroup resource,
+        CancellationToken cancellationToken = default)
+    {
+        var user = await principalVerifier.GetAuthorizedUserAsync(context.User, cancellationToken);
         var isAdmin = AuthorizationPrincipalVerifier.IsInRole(context.User, AuthorizationRoles.Admin);
         if (user is not null &&
             AuthorizationDecisions.CanManageGroup(isAdmin, resource))
@@ -34,7 +49,20 @@ public sealed class SurveyParticipationAuthorizationHandler(
         SurveyParticipationRequirement requirement,
         Survey resource)
     {
-        var user = await principalVerifier.GetAuthorizedUserAsync(context.User);
+        await HandleRequirementAsync(
+            context,
+            requirement,
+            resource,
+            AuthorizationCancellationTokenResolver.Resolve(context));
+    }
+
+    private async Task HandleRequirementAsync(
+        AuthorizationHandlerContext context,
+        SurveyParticipationRequirement requirement,
+        Survey resource,
+        CancellationToken cancellationToken = default)
+    {
+        var user = await principalVerifier.GetAuthorizedUserAsync(context.User, cancellationToken);
         if (user is null)
         {
             return;
@@ -57,7 +85,20 @@ public sealed class OpenSurveyAuthorizationHandler(
         OpenSurveyRequirement requirement,
         Survey resource)
     {
-        var user = await principalVerifier.GetAuthorizedUserAsync(context.User);
+        await HandleRequirementAsync(
+            context,
+            requirement,
+            resource,
+            AuthorizationCancellationTokenResolver.Resolve(context));
+    }
+
+    private async Task HandleRequirementAsync(
+        AuthorizationHandlerContext context,
+        OpenSurveyRequirement requirement,
+        Survey resource,
+        CancellationToken cancellationToken = default)
+    {
+        var user = await principalVerifier.GetAuthorizedUserAsync(context.User, cancellationToken);
         var isAdmin = AuthorizationPrincipalVerifier.IsInRole(context.User, AuthorizationRoles.Admin);
         if (user is not null &&
             AuthorizationDecisions.CanModifyOpenSurvey(isAdmin, resource))
@@ -76,7 +117,20 @@ public sealed class ReportOwnerAuthorizationHandler(
         ReportOwnerRequirement requirement,
         Report resource)
     {
-        var user = await principalVerifier.GetAuthorizedUserAsync(context.User);
+        await HandleRequirementAsync(
+            context,
+            requirement,
+            resource,
+            AuthorizationCancellationTokenResolver.Resolve(context));
+    }
+
+    private async Task HandleRequirementAsync(
+        AuthorizationHandlerContext context,
+        ReportOwnerRequirement requirement,
+        Report resource,
+        CancellationToken cancellationToken = default)
+    {
+        var user = await principalVerifier.GetAuthorizedUserAsync(context.User, cancellationToken);
         var isAdmin = AuthorizationPrincipalVerifier.IsInRole(context.User, AuthorizationRoles.Admin);
         if (user is not null &&
             AuthorizationDecisions.CanAccessReport(isAdmin, resource, user.Id))
@@ -96,7 +150,20 @@ public sealed class UploadedFileOwnerAuthorizationHandler(
         UploadedFileOwnerRequirement requirement,
         UploadedFile resource)
     {
-        var user = await principalVerifier.GetAuthorizedUserAsync(context.User);
+        await HandleRequirementAsync(
+            context,
+            requirement,
+            resource,
+            AuthorizationCancellationTokenResolver.Resolve(context));
+    }
+
+    private async Task HandleRequirementAsync(
+        AuthorizationHandlerContext context,
+        UploadedFileOwnerRequirement requirement,
+        UploadedFile resource,
+        CancellationToken cancellationToken = default)
+    {
+        var user = await principalVerifier.GetAuthorizedUserAsync(context.User, cancellationToken);
         if (user is null)
         {
             return;
@@ -104,7 +171,7 @@ public sealed class UploadedFileOwnerAuthorizationHandler(
 
         var report = await dbContext.Reports
             .AsNoTracking()
-            .SingleOrDefaultAsync(item => item.Id == resource.ReportId);
+            .SingleOrDefaultAsync(item => item.Id == resource.ReportId, cancellationToken);
 
         var isAdmin = AuthorizationPrincipalVerifier.IsInRole(context.User, AuthorizationRoles.Admin);
         if (report is not null &&
@@ -126,7 +193,20 @@ public sealed class PublishedResultParticipantAuthorizationHandler(
         PublishedResultParticipantRequirement requirement,
         Result resource)
     {
-        var user = await principalVerifier.GetAuthorizedUserAsync(context.User);
+        await HandleRequirementAsync(
+            context,
+            requirement,
+            resource,
+            AuthorizationCancellationTokenResolver.Resolve(context));
+    }
+
+    private async Task HandleRequirementAsync(
+        AuthorizationHandlerContext context,
+        PublishedResultParticipantRequirement requirement,
+        Result resource,
+        CancellationToken cancellationToken = default)
+    {
+        var user = await principalVerifier.GetAuthorizedUserAsync(context.User, cancellationToken);
         if (user is null)
         {
             return;
@@ -142,12 +222,25 @@ public sealed class PublishedResultParticipantAuthorizationHandler(
         var survey = await dbContext.Surveys
             .AsNoTracking()
             .Include(item => item.Participants)
-            .SingleOrDefaultAsync(item => item.Id == resource.SurveyId);
+            .SingleOrDefaultAsync(item => item.Id == resource.SurveyId, cancellationToken);
 
         if (survey is not null &&
             AuthorizationDecisions.CanViewPublishedResult(isAdmin, resource, survey, user.Id))
         {
             context.Succeed(requirement);
         }
+    }
+}
+
+internal static class AuthorizationCancellationTokenResolver
+{
+    public static CancellationToken Resolve(AuthorizationHandlerContext context)
+    {
+        return context.Resource switch
+        {
+            HttpContext httpContext => httpContext.RequestAborted,
+            AuthorizationFilterContext filterContext => filterContext.HttpContext.RequestAborted,
+            _ => default
+        };
     }
 }
