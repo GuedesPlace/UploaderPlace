@@ -59,6 +59,24 @@ Policies schützen Ressourcen:
 - Aktive Rolle, Konto und MFA-Status werden zusätzlich bei jedem sensitiven Use Case geprüft.
 - Rückzug, Freischaltung, Reset, Rollenänderung und Einstellungen benötigen explizite Policies.
 
+### Phase-04-Policy-Matrix
+
+| Operation | ADMIN | MELDER | Zusätzlicher Guard |
+|---|---|---|---|
+| Anmeldestatus prüfen | Ja | Ja | Konto aktiv und E-Mail bestätigt |
+| MFA-geschützte Operation | Ja | Ja | TOTP oder Passkey konfiguriert |
+| Gruppe verwalten | Ja | Nein | Gruppe aktiv |
+| Umfrage-/Teilnahmesicht | Ja | Nur Snapshot-Teilnahme | Keine dynamische Neuberechnung |
+| Offene Umfrage bearbeiten | Ja | Nein | Umfragestatus `Open` |
+| Meldung/Datei ansehen | Ja | Nur Eigentümer | Ablauf bei jedem Zugriff prüfen |
+| Ergebnis verwalten | Ja | Nein | Umfragegebundene Resultatstatuslogik |
+| Veröffentlichtes Ergebnis ansehen | Ja | Nur veröffentlichter Snapshot-Teilnehmer | `Published` und Teilnahme erforderlich |
+
+Die named Policies heißen `Authenticated`, `ActiveAccount`, `ActiveMfaAccount`,
+`AdminOnly`, `ReporterOnly` und `AdminOrReporter`. Resource-Handler prüfen zusätzlich
+serverseitige Benutzerstatus-, Rollen-, Eigentums-, Teilnahme- und Ablaufdaten. UI-
+Verbergung oder Rollenbehauptung im Client ersetzt diese Checks nicht.
+
 Blazor-UI und API-Endpunkte verwenden dieselben Application-Services/Authorization-Handler.
 Download-Endpunkte setzen `Content-Disposition: attachment`, `nosniff` und akzeptieren nur
 serverseitig ermittelte Datei-IDs.

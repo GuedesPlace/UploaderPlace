@@ -1,5 +1,6 @@
 using Meldeplattform.Infrastructure;
 using Meldeplattform.Application.Identity;
+using Meldeplattform.Application.Authorization;
 using Meldeplattform.Infrastructure.Identity;
 using Meldeplattform.Web.Components;
 using Microsoft.AspNetCore.DataProtection;
@@ -109,7 +110,8 @@ app.MapPost("/auth/logout", async (
 {
     await signIn.SignOutAsync(cancellationToken);
     return Results.Redirect("/");
-}).WithMetadata(new ValidateAntiForgeryTokenAttribute());
+}).WithMetadata(new ValidateAntiForgeryTokenAttribute())
+  .RequireAuthorization(AuthorizationPolicies.Authenticated);
 
 app.Run();
 

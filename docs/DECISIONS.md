@@ -144,6 +144,21 @@ Annehmen einer Einladung offene Umfragen der gewählten Gruppen gezielt zuweisen
 `Report` und `Result` werden verpflichtend über `SurveyId` gebunden. `ResultRecipient`
 wird nicht als zweite, parallele Berechtigungsquelle fortgeführt.
 
+## ADR-016 – Zentralisierte Rollen und Resource-Authorization
+
+**Entschieden:** Rollennamen, named Policies und Authorization-Requirements werden in
+`Meldeplattform.Application.Authorization` zentral definiert. ASP.NET-Handler in
+`Meldeplattform.Infrastructure.Identity` erzwingen aktiven Kontostatus, MFA-Konfiguration,
+Rollen, Ownership, Umfrageteilnahme und veröffentlichte Ergebnissichtbarkeit.
+**Begründung:** Eine gemeinsame Policy- und Handlerbasis verhindert divergierende UI-,
+Endpoint- und Fachprüfungen. Serverseitige Prüfung bleibt für jeden Resource-Zugriff
+verbindlich.
+**Alternative:** Nur Rollenattribute oder ausschließlich UI-Ausblendung (verworfen wegen
+unvollständiger Schutzwirkung und IDOR-Risiko).
+**Folge:** Standardmäßig wird ein aktiver MFA-konfigurierter Principal verlangt. Blazor
+`AuthorizeRouteView` und Endpunkt-Policies verwenden dieselben Guards. Ressourcenspezifische
+Entscheidungen berücksichtigen Umfrage-Snapshot, Eigentümer, Status und Ablauf.
+
 ## Offene Entscheidungen
 
 Die Entscheidungen müssen vor der jeweils genannten Phase getroffen und hier protokolliert
