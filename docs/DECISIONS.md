@@ -211,6 +211,12 @@ und optional ausgewählte offene Umfragen als Snapshot. Der Account bleibt bis z
 Einrichtung gesperrt.
 **Entschieden:** Passwort-/MFA-Reset widerruft Security Stamps, entfernt Passkey-
 Credentials, deaktiviert TOTP und sperrt den Account erneut.
+
+**Entschieden:** Die Benutzerverwaltung führt pro Nutzer den Status der neuesten Einladung
+(`Ausstehend`, `Angenommen`, `Abgelaufen`, `Widerrufen`) und deren Ablaufzeit. Für einen
+noch nicht aktivierten Account kann ein neuer Link erzeugt werden. Dabei werden alle
+offenen Einladungen desselben Nutzers widerrufen und eine neue 24-Stunden-Einladung mit
+den bisherigen Gruppen-/Umfrageauswahlen angelegt.
 **Begründung:** Einladungsnutzung und Anmeldung werden getrennt; Aktivierung ohne MFA wird
 technisch verhindert, und Identity-Felder bilden die verbindliche Profilbasis.
 **Alternative:** Öffentliche Registrierung oder zusätzliche interne Anzeigenamen (verworfen

@@ -6,6 +6,11 @@ public interface IUserAdministrationService
         Guid actorUserId,
         CancellationToken cancellationToken = default);
 
+    Task<InvitationCreationResult?> RegenerateInvitationAsync(
+        Guid actorUserId,
+        Guid targetUserId,
+        CancellationToken cancellationToken = default);
+
     Task<InvitationCreationResult> CreateInvitationAsync(
         Guid actorUserId,
         string userName,
@@ -56,7 +61,10 @@ public sealed record UserProfile(
     string? PhoneNumber,
     bool IsActive,
     bool EmailConfirmed,
-    IReadOnlyCollection<string> Roles);
+    IReadOnlyCollection<string> Roles,
+    Guid? InvitationId,
+    string InvitationStatus,
+    DateTimeOffset? InvitationExpiresAtUtc);
 
 public sealed record InvitationCreationResult(
     Guid InvitationId,

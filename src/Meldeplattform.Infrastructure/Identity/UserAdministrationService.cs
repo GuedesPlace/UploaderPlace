@@ -27,10 +27,34 @@ public sealed class UserAdministrationService(
             .OrderBy(user => user.UserName)
             .ToListAsync(cancellationToken);
 
+        var userIds = users.Select(user => user.Id).ToArray();
+        var invitations = await dbContext.Invitations
+            .AsNoTracking()
+            .Include(invitation => invitation.GroupSelections)
+            .Include(invitation => invitation.SurveySelections)
+            .Where(invitation => userIds.Contains(invitation.UserId))
+            .ToListAsync(cancellationToken);
+        var now = DateTimeOffset.UtcNow;
+        var latestInvitations = invitations
+            .GroupBy(invitation => invitation.UserId)
+            .ToDictionary(
+                group => group.Key,
+                group => group.OrderByDescending(invitation => invitation.CreatedAtUtc).First());
+
         var profiles = new List<UserProfile>(users.Count);
         foreach (var user in users)
         {
             var roles = await userManager.GetRolesAsync(user);
+            latestInvitations.TryGetValue(user.Id, out var invitation);
+            var invitationStatus = invitation is null
+                ? "Keine Einladung"
+                : invitation.UsedAtUtc is not null
+                    ? "Angenommen"
+                    : invitation.Revoked
+                        ? "Widerrufen"
+                        : invitation.ExpiresAtUtc <= now
+                            ? "Abgelaufen"
+                            : "Ausstehend";
             profiles.Add(new UserProfile(
                 user.Id,
                 user.UserName ?? string.Empty,
@@ -38,7 +62,10 @@ public sealed class UserAdministrationService(
                 user.PhoneNumber,
                 user.IsActive,
                 user.EmailConfirmed,
-                roles.ToArray()));
+                roles.ToArray(),
+                invitation?.Id,
+                invitationStatus,
+                invitation?.ExpiresAtUtc));
         }
 
         logger.LogInformation("Admin '{ActorUserId}' listed {Count} users.", actorUserId, users.Count);
@@ -146,6 +173,80 @@ public sealed class UserAdministrationService(
             invitation.Id,
             user.Id);
         return new InvitationCreationResult(invitation.Id, user.Id, token);
+    }
+
+    public async Task<InvitationCreationResult?> RegenerateInvitationAsync(
+        Guid actorUserId,
+        Guid targetUserId,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var actor = await userManager.FindByIdAsync(actorUserId.ToString());
+        if (actor is null ||
+            !await userManager.IsInRoleAsync(actor, AuthorizationRoles.Admin))
+        {
+            return null;
+        }
+
+        var user = await userManager.FindByIdAsync(targetUserId.ToString());
+        if (user is null || user.IsActive || user.EmailConfirmed)
+        {
+            return null;
+        }
+
+        var latestInvitation = await dbContext.Invitations
+            .Include(invitation => invitation.GroupSelections)
+            .Include(invitation => invitation.SurveySelections)
+            .Where(invitation => invitation.UserId == targetUserId)
+            .OrderByDescending(invitation => invitation.CreatedAtUtc)
+            .FirstOrDefaultAsync(cancellationToken);
+        if (latestInvitation is null)
+        {
+            return null;
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        var activeInvitations = await dbContext.Invitations
+            .Where(invitation =>
+                invitation.UserId == targetUserId &&
+                invitation.UsedAtUtc == null &&
+                !invitation.Revoked)
+            .ToListAsync(cancellationToken);
+        foreach (var invitation in activeInvitations)
+        {
+            invitation.Revoke(now);
+        }
+
+        var tokenBytes = RandomNumberGenerator.GetBytes(32);
+        var token = Convert.ToHexString(tokenBytes).ToLowerInvariant();
+        var tokenHash = SHA256.HashData(tokenBytes);
+        var groupIds = latestInvitation.GroupSelections
+            .Select(selection => selection.ReporterGroupId)
+            .Distinct()
+            .ToArray();
+        var surveyIds = latestInvitation.SurveySelections
+            .Select(selection => selection.SurveyId)
+            .Distinct()
+            .ToArray();
+
+        var replacement = new Invitation(
+            targetUserId,
+            tokenHash,
+            actorUserId,
+            now,
+            now.Add(InvitationLifetime),
+            groupIds,
+            surveyIds);
+        dbContext.Invitations.Add(replacement);
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        logger.LogInformation(
+            "Admin '{ActorUserId}' regenerated invitation '{InvitationId}' for user '{UserId}'.",
+            actorUserId,
+            replacement.Id,
+            targetUserId);
+        return new InvitationCreationResult(replacement.Id, targetUserId, token);
     }
 
     public async Task<bool> ActivateInvitationAsync(

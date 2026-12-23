@@ -2,6 +2,8 @@ using Meldeplattform.Domain;
 using Meldeplattform.Infrastructure;
 using Meldeplattform.Infrastructure.Identity;
 using Meldeplattform.Infrastructure.Persistence;
+using Meldeplattform.Application.Identity;
+using System.Security.Cryptography;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -360,6 +362,114 @@ public sealed class PostgresIntegrationTests
         {
             Environment.SetEnvironmentVariable("MELDEPLATTFORM_BOOTSTRAP_ADMIN_PASSWORD", previousPassword);
         }
+    }
+
+    [Fact]
+    public async Task RegenerateInvitation_ReplacesActiveInvitation()
+    {
+        if (!_fixture.IsAvailable)
+        {
+            return;
+        }
+
+        await using var migrationContext = _fixture.CreateContext();
+        await migrationContext.Database.MigrateAsync();
+        await migrationContext.Database.ExecuteSqlRawAsync(
+            """
+            TRUNCATE TABLE
+                "invitation_survey_selections",
+                "invitation_group_selections",
+                "invitations",
+                "reporter_group_memberships",
+                "reporter_groups",
+                "AspNetUserPasskeys",
+                "AspNetUserTokens",
+                "AspNetUserRoles",
+                "AspNetUserLogins",
+                "AspNetUserClaims",
+                "AspNetRoleClaims",
+                "AspNetRoles",
+                "AspNetUsers"
+            RESTART IDENTITY CASCADE
+            """);
+
+        var configuration = new ConfigurationBuilder().Build();
+        var services = new ServiceCollection();
+        services.AddSingleton<IConfiguration>(configuration);
+        services.AddLogging();
+        services.AddInfrastructure(_fixture.ConnectionString!);
+
+        await using var provider = services.BuildServiceProvider();
+        await using var scope = provider.CreateAsyncScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var userManager = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+        var roleManager = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole<Guid>>>();
+        var administration = scope.ServiceProvider.GetRequiredService<IUserAdministrationService>();
+
+        await roleManager.CreateAsync(new IdentityRole<Guid>
+        {
+            Id = Guid.NewGuid(),
+            Name = Meldeplattform.Application.Authorization.AuthorizationRoles.Admin
+        });
+        await roleManager.CreateAsync(new IdentityRole<Guid>
+        {
+            Id = Guid.NewGuid(),
+            Name = Meldeplattform.Application.Authorization.AuthorizationRoles.Reporter
+        });
+
+        var admin = new ApplicationUser
+        {
+            Id = Guid.NewGuid(),
+            UserName = "admin@example.invalid",
+            Email = "admin@example.invalid",
+            EmailConfirmed = true,
+            IsActive = true
+        };
+        Assert.True((await userManager.CreateAsync(admin, "Admin#Password123456")).Succeeded);
+        Assert.True((await userManager.AddToRoleAsync(admin, Meldeplattform.Application.Authorization.AuthorizationRoles.Admin)).Succeeded);
+
+        var target = new ApplicationUser
+        {
+            Id = Guid.NewGuid(),
+            UserName = "invited@example.invalid",
+            Email = "invited@example.invalid",
+            EmailConfirmed = false,
+            IsActive = false
+        };
+        Assert.True((await userManager.CreateAsync(target, "Placeholder#Password123")).Succeeded);
+
+        var group = new ReporterGroup("Testgruppe", null, DateTimeOffset.UtcNow);
+        dbContext.ReporterGroups.Add(group);
+        await dbContext.SaveChangesAsync();
+
+        var oldToken = RandomNumberGenerator.GetBytes(32);
+        var now = DateTimeOffset.UtcNow;
+        dbContext.Invitations.Add(new Invitation(
+            target.Id,
+            SHA256.HashData(oldToken),
+            admin.Id,
+            now,
+            now.AddHours(24),
+            [group.Id]));
+        await dbContext.SaveChangesAsync();
+        var oldInvitation = await dbContext.Invitations
+            .Where(invitation => invitation.UserId == target.Id)
+            .SingleAsync();
+
+        var replacement = await administration.RegenerateInvitationAsync(admin.Id, target.Id);
+
+        Assert.NotNull(replacement);
+        await dbContext.Entry(oldInvitation).ReloadAsync();
+        Assert.True(oldInvitation.Revoked);
+        Assert.True(await dbContext.Invitations
+            .AnyAsync(invitation =>
+                invitation.Id == replacement!.InvitationId &&
+                invitation.IsActive(DateTimeOffset.UtcNow)));
+
+        var profiles = await administration.ListUsersAsync(admin.Id);
+        var profile = profiles.Single(item => item.Id == target.Id);
+        Assert.Equal("Ausstehend", profile.InvitationStatus);
+        Assert.Equal(replacement.InvitationId, profile.InvitationId);
     }
 }
 

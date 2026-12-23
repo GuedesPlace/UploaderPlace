@@ -58,7 +58,13 @@ else
 {
     <table>
         <thead>
-            <tr><th>Benutzername</th><th>E-Mail</th><th>Status</th><th>Aktion</th></tr>
+            <tr>
+                <th>Benutzername</th>
+                <th>E-Mail</th>
+                <th>Konto</th>
+                <th>Einladung</th>
+                <th>Aktion</th>
+            </tr>
         </thead>
         <tbody>
             @foreach (var user in Users)
@@ -68,12 +74,28 @@ else
                     <td>@user.Email</td>
                     <td>@(user.IsActive ? "aktiv" : "gesperrt")</td>
                     <td>
+                        @user.InvitationStatus
+                        @if (user.InvitationExpiresAtUtc is not null)
+                        {
+                            <br />
+                            <small>bis @user.InvitationExpiresAtUtc.Value.ToLocalTime().ToString("g")</small>
+                        }
+                    </td>
+                    <td>
                         <button type="button" @onclick="() => SetActive(user.Id, !user.IsActive)">
                             @(user.IsActive ? "Sperren" : "Freischalten")
                         </button>
                         <button type="button" @onclick="() => ResetModel.TargetUserId = user.Id">
                             Passwort/MFA zurücksetzen
                         </button>
+                        @if (!user.IsActive &&
+                             !user.EmailConfirmed &&
+                             user.InvitationId is not null)
+                        {
+                            <button type="button" @onclick="() => RegenerateInvitation(user.Id)">
+                                Neuer Einladungslink
+                            </button>
+                        }
                     </td>
                 </tr>
             }
@@ -176,6 +198,33 @@ else
             CancellationToken.None)
             ? "Kontostatus geändert."
             : "Kontostatus konnte nicht geändert werden.";
+        await RefreshAsync();
+    }
+
+    private async Task RegenerateInvitation(Guid userId)
+    {
+        var actorId = await GetActorIdAsync();
+        if (actorId is null)
+        {
+            StatusMessage = "Einladung konnte nicht erneuert werden.";
+            return;
+        }
+
+        var result = await UserAdministration.RegenerateInvitationAsync(
+            actorId.Value,
+            userId,
+            CancellationToken.None);
+        if (result is null)
+        {
+            StatusMessage = "Für dieses Konto kann kein neuer Einladungslink erstellt werden.";
+            return;
+        }
+
+        var invitationUrl = Navigation.ToAbsoluteUri(
+            $"/invite/{result.InvitationId}?Token={Uri.EscapeDataString(result.Token)}");
+        InvitationUrl = invitationUrl.AbsoluteUri;
+        StatusMessage =
+            "Einladung wurde erneuert. Der Aktivierungslink ist für 24 Stunden gültig.";
         await RefreshAsync();
     }
 
