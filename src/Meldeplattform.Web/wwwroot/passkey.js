@@ -11,11 +11,6 @@ window.MeldeplattformPasskeys = {
         handler.value = handlerName;
     },
 
-    submitPasswordLogin(formId) {
-        this.ensureFormHandler(formId, "password-login");
-        document.getElementById(formId).submit();
-    },
-
     isDevelopmentEnvironment() {
         return ["localhost", "127.0.0.1", "::1"].includes(window.location.hostname);
     },

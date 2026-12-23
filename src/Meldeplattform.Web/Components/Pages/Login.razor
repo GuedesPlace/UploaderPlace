@@ -28,8 +28,7 @@
         <label for="password">Passwort</label>
         <input id="password" name="Password" type="password" autocomplete="current-password" required />
     </div>
-    <button type="button"
-            onclick="MeldeplattformPasskeys.submitPasswordLogin('password-form')">
+    <button type="submit">
         Mit Passwort anmelden
     </button>
 </form>
@@ -65,59 +64,62 @@
     public string? CredentialJson { get; set; }
 
     [CascadingParameter]
-    private HttpContext HttpContext { get; set; } = default!;
+    private HttpContext? HttpContext { get; set; }
 
     private string? PasskeyError { get; set; }
 
     protected override async Task OnInitializedAsync()
     {
-        if (HttpContext.Request.Method == HttpMethods.Post)
+        var httpContext = HttpContext;
+        if (httpContext is null || !HttpMethods.IsPost(httpContext.Request.Method))
         {
-            var form = await HttpContext.Request.ReadFormAsync(CancellationToken.None);
-            var handler = form["_handler"].ToString();
-            if (handler == "password-login")
+            return;
+        }
+
+        var form = await httpContext.Request.ReadFormAsync(CancellationToken.None);
+        var handler = form["_handler"].ToString();
+        if (handler == "password-login")
+        {
+            var userName = form["UserName"].ToString();
+            var password = form["Password"].ToString();
+            var result = await SignIn.PasswordSignInAsync(
+                userName,
+                password,
+                CancellationToken.None);
+
+            if (result == AccountSignInResult.Succeeded)
             {
-                var userName = form["UserName"].ToString();
-                var password = form["Password"].ToString();
-                var result = await SignIn.PasswordSignInAsync(
-                    userName,
-                    password,
-                    CancellationToken.None);
-
-                if (result == AccountSignInResult.Succeeded)
-                {
-                    HttpContext.Response.Redirect("/");
-                }
-                else if (result == AccountSignInResult.RequiresTwoFactor)
-                {
-                    HttpContext.Response.Redirect("/auth/mfa");
-                }
-                else
-                {
-                    Error = result == AccountSignInResult.LockedOut ? "locked" : "invalid";
-                }
+                httpContext.Response.Redirect("/");
             }
-            else if (handler == "passkey-login")
+            else if (result == AccountSignInResult.RequiresTwoFactor)
             {
-                var credentialJson = form["CredentialJson"].ToString();
-                if (string.IsNullOrWhiteSpace(credentialJson))
-                {
-                    HttpContext.Response.Redirect("/auth/login?error=invalid");
-                    return;
-                }
-
-                var result = await SignIn.PasskeySignInAsync(
-                    credentialJson,
-                    CancellationToken.None);
-
-                HttpContext.Response.Redirect(
-                    result switch
-                    {
-                        AccountSignInResult.Succeeded => "/",
-                        AccountSignInResult.LockedOut => "/auth/login?error=locked",
-                        _ => "/auth/login?error=invalid"
-                    });
+                httpContext.Response.Redirect("/auth/mfa");
             }
+            else
+            {
+                Error = result == AccountSignInResult.LockedOut ? "locked" : "invalid";
+            }
+        }
+        else if (handler == "passkey-login")
+        {
+            var credentialJson = form["CredentialJson"].ToString();
+            if (string.IsNullOrWhiteSpace(credentialJson))
+            {
+                httpContext.Response.Redirect("/auth/login?error=invalid");
+                return;
+            }
+
+            var result = await SignIn.PasskeySignInAsync(
+                credentialJson,
+                CancellationToken.None);
+
+            httpContext.Response.Redirect(
+                result switch
+                {
+                    AccountSignInResult.Succeeded => "/",
+                    AccountSignInResult.LockedOut => "/auth/login?error=locked",
+                    _ => "/auth/login?error=invalid"
+                });
         }
     }
 
