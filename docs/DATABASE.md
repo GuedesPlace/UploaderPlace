@@ -28,13 +28,37 @@ Passkey, TOTP und Recovery Codes bleiben in den Identity-Erweiterungen, nicht in
 
 `Id`, `UserId`, Token-Hash, `CreatedAtUtc`, `ExpiresAtUtc`, `UsedAtUtc`, Aussteller,
 widerrufener Status. Einmaliger Partial/uniquer Index und keine Roh-Token im Audit.
+Mindestens eine Gruppenzuweisung ist Pflicht. Optional kann der ADMIN offene Umfragen der
+gewählten Gruppen zur Übernahme bei Annahme markieren.
+
+### `ReporterGroup`
+
+`Id`, Name, Beschreibung, `IsActive`, `CreatedAtUtc`, `UpdatedAtUtc`, Row Version.
+Gruppen können leer sein, werden aber für Einladungen und Umfrageerzeugung verwendet.
+
+### `ReporterGroupMembership`
+
+Verbindung `ReporterGroupId` + `UserId`, `JoinedAtUtc`, optional `LeftAtUtc` oder
+`IsActive`. Ein Melder kann in keiner, einer oder mehreren Gruppen sein.
+
+### `Survey`
+
+`Id`, `ReporterGroupId`, Titel, Beschreibung, Status (`Open`, `Closed`), `CreatedAtUtc`,
+`ClosedAtUtc`, Ersteller, Row Version. Jede Umfrage gehört genau einer Gruppe.
+
+### `SurveyParticipant`
+
+Verbindung `SurveyId` + `UserId`, `AdmittedAtUtc`, `AdmissionSource` (z. B.
+`SurveyCreated`, `InvitationAccepted`). Diese Entität ist der stabile
+Autorisierungs-Snapshot einer konkreten Umfrage.
 
 ### `Report` (Meldung)
 
-`Id`, Besitzer-`UserId`, `CreatedAtUtc`, `UpdatedAtUtc`, `ExpiresAtUtc`, Status
+`Id`, `SurveyId`, Besitzer-`UserId`, `CreatedAtUtc`, `UpdatedAtUtc`, `ExpiresAtUtc`, Status
 (`Created`, `Uploaded`, `Processing`, `Completed`, `Expired`), Beschreibung, optional
 Verarbeitungsgrund, Row Version. `ExpiresAtUtc` ist nicht editierbar, wird aus erstem
-erfolgreichen Upload bestimmt und darf nicht durch Statuswechsel verlängert werden.
+erfolgreichen Upload bestimmt und darf nicht durch Statuswechsel verlängert werden. Pro
+Umfrage und Besitzer ist genau eine Meldung zulässig.
 
 ### `UploadedFile`
 
@@ -46,15 +70,12 @@ Dateien erlauben, sofern Limits und UI klar festgelegt sind.
 
 ### `Result`
 
-`Id`, Titel, Inhalt/Metadaten, Status, `Created/Updated/Published/WithdrawnAtUtc`,
-Ersteller/letzter Admin, Row Version. Statusübergänge werden fachlich validiert. Resultate
-enthalten keine Kopie geschützter Rohdaten. Verweise auf Rohdateien sind verboten oder
-werden bei Ablauf unbrauchbar gemacht.
-
-### `ResultRecipient`
-
-Verbindung `ResultId` + `UserId`, zugeordnet durch ADMIN und Zeit. Unique Index; nur für
-aktive Benutzer veröffentlichen. Entfernen einer Zuordnung stoppt sofort den Zugriff.
+`Id`, `SurveyId`, Titel, Inhalt/Metadaten, Status,
+`Created/Updated/Published/WithdrawnAtUtc`, Ersteller/letzter Admin, Row Version.
+Statusübergänge werden fachlich validiert. Resultate enthalten keine Kopie geschützter
+Rohdaten. Verweise auf Rohdateien sind verboten oder werden bei Ablauf unbrauchbar gemacht.
+Resultatsichtbarkeit wird ausschließlich aus Veröffentlichungsstatus und
+`SurveyParticipant` der zugehörigen Umfrage abgeleitet.
 
 ### `AuditEvent`
 
@@ -64,17 +85,23 @@ Manipulationserkennung, aber nicht als Schutz vor DB-Admin missverstehen.
 
 ## Beziehungen und Constraints
 
-- `ApplicationUser 1:n Report`, `Report 1:n UploadedFile`.
-- `Result n:m ApplicationUser` über `ResultRecipient`.
+- `ApplicationUser n:m ReporterGroup` über `ReporterGroupMembership`.
+- `ReporterGroup 1:n Survey`.
+- `Survey n:m ApplicationUser` über `SurveyParticipant` (Snapshot).
+- `Survey 1:n Report`; `ApplicationUser 1:n Report`; `Report 1:n UploadedFile`.
+- `Survey 1:n Result`.
 - Löschkaskaden nur dort, wo Retention sie atomar und absichtlich erwartet; Konten werden
   wegen Auditnachweis eher deaktiviert als hart gelöscht.
 - `Report.ExpiresAtUtc` und Datei-Uploaddatum sind nicht null nach Upload; Status wird
   eingeschränkt (`CHECK` oder Mapping).
-- `Invitation` nur einmal verwendbar; `ResultRecipient` eindeutig pro Paar.
+- `Invitation` nur einmal verwendbar; mindestens eine Einladungsgruppe ist verpflichtend.
+- `ReporterGroupMembership`, `SurveyParticipant` und `Report(SurveyId, OwnerUserId)` sind
+  eindeutig je Paar.
 
 Indizes mindestens auf Report-Besitzer, ExpiresAt, Status/ExpiresAt für Worker,
-Datei/Report, Resultstatus und Empfänger. Query-Filter oder Repository-Guard verhindert
-Rückgabe abgelaufener Rohdaten. Ein zusätzlicher Defence-in-Depth-SQL-Check ist zu prüfen.
+Datei/Report, Surveystatus, Surveygruppe, Teilnehmer und Resultstatus. Query-Filter oder
+Repository-Guard verhindert Rückgabe abgelaufener Rohdaten. Ein zusätzlicher
+Defence-in-Depth-SQL-Check ist zu prüfen.
 
 ## Migrationen und Umgebung
 

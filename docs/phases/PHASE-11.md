@@ -18,8 +18,8 @@ Toast, Tabs, Eingaben/Validierung; keine zweite Bibliothek.
 ## Arbeitsschritte
 
 1. Shell/Layout/Navigation, Theme/Brand, responsive Breakpoints und Fehlergrenzen.
-2. Admin Dashboard, User/Reports/Results/Audit/Settings; Melder Dashboard, eigene Reports,
-   New Report, Results, Profile/MFA.
+2. Admin Dashboard, User/Groups/Surveys/Reports/Results/Audit/Settings; Melder Dashboard,
+   eigene Surveys/Reports/Results, Profile/MFA.
 3. Fluent-Validierung, Lade-/Fehler-/Leerzustände, Dialogbestätigung und Hinweise.
 4. Barriereprüfung Tastatur, Fokus, Labels, Kontrast, Live-/Statusregionen.
 5. UI- und Endpunkt-Authorization wiederverwenden; Circuit-/Timeout/Downloadstream prüfen.

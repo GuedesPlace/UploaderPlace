@@ -8,18 +8,20 @@ Kontowiederherstellung umsetzen; keine öffentliche Registrierung.
 ## Anforderungen
 
 ADMIN erstellt MELDER-Konto; gehashter, zufälliger, einmaliger und befristeter Link wird
-manuell/aus Band übergeben. Identitätsbestätigung, Anmeldesetup, MFA und Freischaltung;
-Passwortänderung/-reset, Profilgrenzen, Sperrung und Reaktivierung.
+manuell/aus Band übergeben. Bei jeder Einladung ist mindestens eine Gruppenzuweisung
+verpflichtend; optional werden offene Umfragen dieser Gruppen ausgewählt, die bei
+Annahme direkt als Teilnahme aufgenommen werden. Identitätsbestätigung, Anmeldesetup, MFA
+und Freischaltung; Passwortänderung/-reset, Profilgrenzen, Sperrung und Reaktivierung.
 
 ## Voraussetzungen / Abhängigkeiten
 
-03–05 vollständig; Einladungskanal und Profilfelder festgelegt; mindestens ein Admin-Bootstrap
-ist sicher vorhanden.
+03A–05 vollständig; Einladungskanal, Gruppenmodell und Profilfelder festgelegt; mindestens
+ein Admin-Bootstrap ist sicher vorhanden.
 
 ## Arbeitsschritte
 
 1. Use Cases/EF-Entität Einladung mit Token-/Ablauflogik.
-2. Admin-Benutzerlisten/-formulare und Melder-Pflichtfelder.
+2. Admin-Benutzerlisten/-formulare, Gruppenverwaltung und Melder-Pflichtfelder.
 3. Aktivierungsseite, Identität und Anmeldesetup, danach MFA-Enrollment.
 4. Passwortänderung/Reset und kontrollierte Konto-MFA-Wiederherstellung.
 5. Deaktivierung, Session-Widerruf, Reaktivierung mit MFA-Statusprüfung.
@@ -38,7 +40,8 @@ MELDER darf weder Rolle noch fremdes Profil ändern.
 ## Tests
 
 Invite Ablauf, Mehrfachgebrauch, fremder Link, disabled User, Session-Widerruf, Profile-IDOR,
-Passwort-/MFA-Reset, kein Selbstregistrierungs-Endpunkt, Adminrechte positiv/negativ.
+Gruppenzwang bei Einladung, optionale Auswahl offener Umfragen, Passwort-/MFA-Reset, kein
+Selbstregistrierungs-Endpunkt, Adminrechte positiv/negativ.
 
 ## Akzeptanzkriterien / Definition of Done
 

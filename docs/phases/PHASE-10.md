@@ -8,8 +8,8 @@ protokollieren, ohne Secrets oder Dateiinhalte.
 ## Anforderungen
 
 Append-only Auditmodell, Actor/Ziel/Aktion/Outcome/Zeit/Korrelation, Events für Login, MFA,
-Invite, Kontoänderung, Meldung/Download, Publikation, Einstellungen und Löschung; Admin-
-Ansicht und Exporteinschränkung.
+Invite, Gruppenzuordnung, Umfrageerzeugung, Snapshot-Aufnahme, Meldung/Download,
+Publikation, Einstellungen und Löschung; Admin-Ansicht und Exporteinschränkung.
 
 ## Voraussetzungen / Abhängigkeiten
 

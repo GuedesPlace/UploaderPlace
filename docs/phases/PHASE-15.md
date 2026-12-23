@@ -19,7 +19,8 @@ Penetrationstest. Fehlende Werkzeuge werden als Blocker dokumentiert.
 
 1. Testlücken gegen Phasen-Akzeptanzkriterien kartieren.
 2. CI Build/Unit/Integration/Security/Artifact Gates festschreiben.
-3. Negative IDOR/MFA/Invite/Upload/Retention/Restore- und Concurrency-Szenarien.
+3. Negative IDOR/MFA/Invite/Group/Survey/Upload/Retention/Restore- und
+   Concurrency-Szenarien.
 4. Abhängigkeits-/Secret-/CodeQL-/Dynamic-/TLS-/Header-/Deploymentchecks ausführen.
 5. Findings bewerten; fixen oder mit dokumentierter, terminiert übernommener Ausnahme
    behandeln; Retest.

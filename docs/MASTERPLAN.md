@@ -8,9 +8,9 @@ Konfiguration ausschließlich auf Grundlage dieses Plans entstehen. Jede Abweich
 vor der Umsetzung in [`DECISIONS.md`](DECISIONS.md) festgehalten werden.
 
 Die Plattform ermöglicht registrierten MELDERN das Erfassen von Meldungen und den
-Upload lokaler Dateien. ADMINs verwalten Konten, Meldungen, Resultate und den Betrieb.
-Öffentliche Selbstregistrierung, externe Identitätsanbieter und Cloud-Speicher sind
-ausgeschlossen.
+Upload lokaler Dateien. ADMINs verwalten Konten, Gruppen, Umfragen, Meldungen,
+Resultate und den Betrieb. Öffentliche Selbstregistrierung, externe Identitätsanbieter
+und Cloud-Speicher sind ausgeschlossen.
 
 ## 2. Verbindlicher Technologiestack
 
@@ -85,16 +85,47 @@ aus und ersetzen die MFA-Einrichtung nicht.
 
 - Admin-geführtes Einladen, Aktivieren und Deaktivieren von MELDERN; keine offene
   Selbstregistrierung.
+- MELDER können in mehreren Gruppen sein; bei jeder Einladung wird mindestens eine Gruppe
+  ausgewählt. Gruppen dürfen initial leer sein.
+- Umfragen werden durch ADMINs aus genau einer Gruppe erzeugt und sind `Open` oder `Closed`.
+- Bei Umfrageerstellung wird aus den aktiven Gruppenmitgliedern ein Teilnehmer-Snapshot
+  erzeugt; spätere Gruppenänderungen verändern diesen Snapshot nicht.
 - MELDER verwalten nur ihr Profil und ihre Meldungen; ADMIN hat die ausdrücklich
   aufgeführten administrativen Rechte.
-- Meldungen haben `Created`, `Uploaded`, `Processing`, `Completed`, `Expired`.
+- Meldungen gehören genau einer Umfrage und haben `Created`, `Uploaded`, `Processing`,
+  `Completed`, `Expired`.
 - Uploads besitzen Metadaten, sichere zufällige IDs, Typ-/Größenprüfung, Quarantäne und
   autorisierten Download außerhalb des Web-Roots.
-- Resultate haben `Draft`, `ReadyForPublication`, `Published`, `Withdrawn` und werden nur
-  veröffentlichten, explizit zugeordneten Empfängern gezeigt.
+- Resultate haben `Draft`, `ReadyForPublication`, `Published`, `Withdrawn`, gehören genau
+  einer Umfrage und werden nur veröffentlichten Teilnehmern dieser Umfrage gezeigt.
 - `ExpiresAt = Uploadzeit + 6 Kalendermonate` in UTC; abgelaufene Daten werden ungeachtet
   des Worker-Laufs sofort unzugänglich.
 - Idempotente Löschung umfasst Dateien, Metadaten, temporäre Dateien und rotierte Backups.
+
+### Visuelles Datenmodell (fachliche Kernbeziehungen)
+
+```mermaid
+erDiagram
+    APPLICATION_USER ||--o{ REPORTER_GROUP_MEMBERSHIP : member_of
+    REPORTER_GROUP ||--o{ REPORTER_GROUP_MEMBERSHIP : includes
+    REPORTER_GROUP ||--o{ SURVEY : owns
+    SURVEY ||--o{ SURVEY_PARTICIPANT : snapshots
+    APPLICATION_USER ||--o{ SURVEY_PARTICIPANT : participates
+    SURVEY ||--o{ REPORT : contains
+    APPLICATION_USER ||--o{ REPORT : owns
+    REPORT ||--o{ UPLOADED_FILE : stores
+    SURVEY ||--o{ RESULT : publishes
+```
+
+Invarianten:
+
+- Bei Einladung wird mindestens eine Gruppe gewählt.
+- Eine Umfrage gehört genau einer Gruppe.
+- Teilnehmer einer Umfrage werden als Snapshot gespeichert und nicht dynamisch aus späteren
+  Gruppenänderungen berechnet.
+- Pro Umfrage hat ein MELDER maximal eine Meldung.
+- Resultate sind umfragegebunden und nur für veröffentlichte Zustände plus Teilnehmer-Snapshot
+  sichtbar.
 
 ## 6. Phasenübersicht
 
@@ -104,10 +135,11 @@ aus und ersetzen die MFA-Einrichtung nicht.
 | 01 | Solution und Projekte | 00 | NOT_STARTED |
 | 02 | Datenmodell / EF Core | 01 | NOT_STARTED |
 | 03 | Identity | 02 | NOT_STARTED |
-| 04 | Rollen und Policies | 03 | NOT_STARTED |
+| 03A | Catch-up Gruppen/Umfragen | 03 | NOT_STARTED |
+| 04 | Rollen und Policies | 03A | NOT_STARTED |
 | 05 | MFA und Passkeys | 04 | NOT_STARTED |
 | 06 | Benutzerabläufe / Profile | 05 | NOT_STARTED |
-| 07 | Meldungen / Upload | 04, 06 | NOT_STARTED |
+| 07 | Meldungen / Upload | 04, 06, 03A | NOT_STARTED |
 | 08 | Resultate | 04, 07 | NOT_STARTED |
 | 09 | Retention | 07 | NOT_STARTED |
 | 10 | Audit | 04, 06–09 | NOT_STARTED |
@@ -123,7 +155,7 @@ Die vollständigen, einzeln beauftragbaren Spezifikationen stehen in [`phases/`]
 
 ## 7. Abhängigkeiten und Meilensteine
 
-Kritischer Pfad: **00 → 01 → 02 → 03 → 04 → 05 → 06 → 07 → 08 → 09/10 → 11 → 12 →
+Kritischer Pfad: **00 → 01 → 02 → 03 → 03A → 04 → 05 → 06 → 07 → 08 → 09/10 → 11 → 12 →
 13 → 14 → 15 → 16**. Phase 10 und 14 können parallel mit geeigneten Vorgängern geplant,
 aber niemals gleichzeitig umgesetzt werden. Eine Phase ist erst nach build, Tests,
 Dokumentation, Fortschrittsaktualisierung und Freigabe abgeschlossen.
@@ -160,6 +192,6 @@ Bei nicht-umsetzbaren Werkzeugtests gilt `BLOCKED`, nie stillschweigendes Übers
 
 ## 10. Projektstatus
 
-PHASE 00 ist abgeschlossen, sobald alle acht Fachpläne, alle 17 Phasendateien und
+PHASE 00 ist abgeschlossen, sobald alle acht Fachpläne, alle 18 Phasendateien und
 `PROGRESS.md` vorhanden, quergelesen und gegen die Anforderungen geprüft sind. Sämtliche
 Implementierungsphasen bleiben `NOT_STARTED`. Aktueller Stand: [`PROGRESS.md`](PROGRESS.md).

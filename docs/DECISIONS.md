@@ -126,6 +126,24 @@ ausführen (verworfen wegen erhöhter Fragilität und Infrastrukturkopplung).
 **Folge:** DB-spezifische Semantik wird weiterhin explizit in PostgreSQL-Integrationstests
 abgedeckt, aber nicht mehr als harte Voraussetzung für jeden Testlauf.
 
+## ADR-015 – Gruppenbasierte Umfragen mit Teilnehmer-Snapshot
+
+**Entschieden:** Umfragen werden gruppenbasiert erstellt. Eine Umfrage gehört genau einer
+`ReporterGroup`. Bei Erzeugung wird aus aktiven Gruppenmitgliedern ein
+`SurveyParticipant`-Snapshot gebildet. Spätere Änderungen an Gruppenmitgliedschaften
+ändern bestehende Umfrageteilnahmen nicht automatisch.
+**Begründung:** Das trennt organisatorische Gruppierung von der revisionssicheren
+Teilnahmeentscheidung einer konkreten Umfrage. Zusätzlich werden Berechtigungen bei
+Meldungen und Resultaten stabil und auditierbar.
+**Alternative 1:** Dynamische Berechnung der Teilnehmer aus aktueller Gruppenzuordnung
+(verworfen wegen rückwirkender, schwer nachvollziehbarer Berechtigungsänderungen).
+**Alternative 2:** Direkte Melder-Umfrage-Zuordnung ohne Gruppen (verworfen, da
+Anforderung explizit gruppenbasiert ist).
+**Folge:** Einladungen erzwingen mindestens eine Gruppenzuweisung. Der ADMIN kann beim
+Annehmen einer Einladung offene Umfragen der gewählten Gruppen gezielt zuweisen.
+`Report` und `Result` werden verpflichtend über `SurveyId` gebunden. `ResultRecipient`
+wird nicht als zweite, parallele Berechtigungsquelle fortgeführt.
+
 ## Offene Entscheidungen
 
 Die Entscheidungen müssen vor der jeweils genannten Phase getroffen und hier protokolliert

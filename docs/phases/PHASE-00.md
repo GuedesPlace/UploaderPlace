@@ -19,14 +19,14 @@ Fluent-UI-/NuGet- und .NET-10-Quellen werden bei Planung verifiziert.
 ## Arbeitsschritte
 
 1. Acht Fachpläne und Masterplan erstellen.
-2. 17 einzeln umsetzbare Phasenspezifikationen erstellen.
+2. 18 einzeln umsetzbare Phasenspezifikationen erstellen (inklusive `PHASE-03A`).
 3. Architekturentscheidungen, offene Fragen und Risiken dokumentieren.
 4. Fortschritt initialisieren und Anforderungsabdeckung querprüfen.
 
 ## Betroffene Projekte / zu erstellende Dateien
 
-Kein `src`/`tests`-Projekt. Dateien: alle `docs/*.md` und `docs/phases/PHASE-00.md` bis
-`PHASE-16.md`.
+Kein `src`/`tests`-Projekt. Dateien: alle `docs/*.md`, `docs/phases/PHASE-00.md` bis
+`PHASE-16.md` sowie `docs/phases/PHASE-03A.md`.
 
 ## Sicherheitsanforderungen
 

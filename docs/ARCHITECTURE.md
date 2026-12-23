@@ -13,8 +13,9 @@ Server-Handlern.
 ### `Meldeplattform.Domain`
 
 Nur fachliche Entitäten, Value Objects, Enums, Domänenereignisse und Invarianten. Keine
-Abhängigkeit von EF Core, Identity, Dateisystem, HTTP oder Blazor. Meldung, Datei-Metadatum,
-Resultat, Zuordnung und Retention-Regeln leben hier.
+Abhängigkeit von EF Core, Identity, Dateisystem, HTTP oder Blazor. Gruppen,
+Gruppenmitgliedschaft, Umfrage, Umfrageteilnahme (Snapshot), Meldung, Datei-Metadatum,
+Resultat und Retention-Regeln leben hier.
 
 ### `Meldeplattform.Application`
 
@@ -76,17 +77,23 @@ begründetes Remote-Setup freigegeben wurde.
    Faktorenpfade (Passkey+UV oder Passwort+TOTP). Das Session-Cookie wird erst danach
    ausgestellt. Recovery ist ein kontrollierter Neusetup-Pfad, keine direkte Authentisierung.
 2. **Einladung:** ADMIN erzeugt Konto und einmaligen, zufälligen, gehashten, befristeten
-   Token; er erhält den Link manuell. Der MELDER setzt Zugangsdaten/MFA auf und wird erst
+   Token, weist mindestens eine Gruppe zu und kann offene Umfragen dieser Gruppen für die
+   Übernahme bei Annahme auswählen. Der MELDER setzt Zugangsdaten/MFA auf und wird erst
    nach MFA-Bestätigung aktiviert.
-3. **Upload:** Request-Limit, MIME/Magic/Dateinamensvalidierung, Virusscan-Quarantäne und
+3. **Umfrage:** ADMIN erstellt eine Umfrage aus genau einer Gruppe. Dabei wird ein
+   Teilnehmer-Snapshot aus den aktiven Gruppenmitgliedern erzeugt. Spätere Änderungen an
+   Gruppenmitgliedschaften ändern bestehende Teilnehmer-Snapshots nicht.
+4. **Upload:** Request-Limit, MIME/Magic/Dateinamensvalidierung, Virusscan-Quarantäne und
    atomarer Stream in eine neue zufällige Datei. Metadaten und `Uploaded`-Status werden
    transaktional gespeichert; niemals wird ein Nutzerpfad verwendet.
-4. **Zugriff:** Jeder Download prüft Benutzerstatus, Policy, Besitzer/Zuordnung, Status und
+5. **Zugriff:** Jeder Download prüft Benutzerstatus, Policy, Besitzer/Umfrageteilnahme,
+   Umfragestatus und
    `ExpiresAt > now`; danach wird die Datei streamend, ohne Browserpfad oder offenes
    Static-File-Verzeichnis, ausgegeben.
-5. **Resultat:** ADMIN arbeitet im Entwurf, markiert bereit, validiert Zuordnungen und
-   publiziert atomar. MELDER sieht ausschließlich `Published` und eigene Zuordnung.
-6. **Retention:** Vor jeder Abfrage wird Ablauf geprüft; ein Worker löscht idempotent Datei,
+6. **Resultat:** ADMIN arbeitet im Entwurf, markiert bereit, validiert den
+   Teilnehmer-Snapshot der Umfrage und publiziert atomar. MELDER sieht ausschließlich
+   `Published` und eigene Umfrageteilnahme.
+7. **Retention:** Vor jeder Abfrage wird Ablauf geprüft; ein Worker löscht idempotent Datei,
    DB-Metadaten und bezieht fehlgeschlagene Vorgänge in Retry ein. Backups altern unabhängig
    und dürfen Rohdaten nie länger als sechs Monate wiederherstellen.
 

@@ -44,10 +44,18 @@ Kontowiederherstellung vollständig freigeben.
 Rollen `ADMIN` und `MELDER` werden über Identity und Policies erzwungen. Feingranulare
 Policies schützen Ressourcen:
 
+- ADMIN verwaltet Gruppen, Gruppenmitgliedschaften, Umfragen und deren Teilnehmer-Snapshots.
+- Ein MELDER kann in keiner, einer oder mehreren Gruppen sein; bei jeder Einladung ist
+  mindestens eine Gruppenzuweisung Pflicht.
+- Eine Umfrage gehört genau einer Gruppe; Teilnehmer werden bei Erzeugung als Snapshot
+  gespeichert.
 - Melder meldet nur `UserId == principal user id`.
 - ADMIN darf alle Meldungen, Dateien, Resultate und Audits verwalten.
 - MELDER sieht nur eigene Meldungen/Dateien.
-- MELDER sieht nur publizierte, explizit zugeordnete Resultate.
+- MELDER sieht nur publizierte, umfragegebundene Resultate mit eigener
+  `SurveyParticipant`-Zuordnung.
+- Pro Umfrage hat ein MELDER maximal eine Meldung; Ergänzungen sind nur bei offener Umfrage
+  erlaubt.
 - Aktive Rolle, Konto und MFA-Status werden zusätzlich bei jedem sensitiven Use Case geprüft.
 - Rückzug, Freischaltung, Reset, Rollenänderung und Einstellungen benötigen explizite Policies.
 

@@ -7,20 +7,23 @@ ADMIN/MELDER-Policies und Resource-Based Authorization zentral und vollständig 
 ## Anforderungen
 
 Identity-Rollen, named Policies, Ownership-/Resource-Handler, Administration, aktiver/MFA-
-Status. Jede künftige Operation nutzt dieselben Authorization-Guards.
+Status. Jede künftige Operation nutzt dieselben Authorization-Guards für Gruppen,
+Umfragen, Umfrageteilnahmen, Meldungen, Uploads und Resultate.
 
 ## Voraussetzungen
 
-03 abgeschlossen und gültige Identity-Principals verfügbar.
+03A abgeschlossen und gültige Identity-Principals verfügbar.
 
 ## Abhängigkeiten
 
-04 ist Voraussetzung für 05–11; Rechteobjekte werden bei Reports/Results erweitert.
+04 ist Voraussetzung für 05–11; Rechteobjekte werden bei Gruppen/Umfragen/Reports/Results
+erweitert.
 
 ## Arbeitsschritte
 
 1. Rollen und Policy-Namen in Application zentralisieren.
-2. `IAuthorizationHandler` für Eigentum/Zuordnung/Ablauf implementieren.
+2. `IAuthorizationHandler` für Eigentum, Gruppenverwaltung, Snapshot-Teilnahme und
+   Ablaufregeln implementieren.
 3. Sensible Endpoints und Blazor-Use-Cases autorisieren.
 4. Policy-Matrix als Testdaten und Dokumentation pflegen.
 5. Account-/MFA-Anforderung nach Status modellieren.
@@ -37,8 +40,9 @@ neutrale 403/404-Strategie gegen Enumeration, keine Zeit-/Expiry-Lücke.
 
 ## Tests
 
-Positiv/negativ pro Rolle und Ressource: fremde Meldung/Datei/Resultat, deaktiviertes Konto,
-fehlende MFA, nicht veröffentlichte Ergebnisse, direkte Handler-/Endpoint-Nutzung.
+Positiv/negativ pro Rolle und Ressource: fremde Gruppe/Umfrage/Teilnahme/Meldung/Datei/
+Resultat, deaktiviertes Konto, fehlende MFA, nicht veröffentlichte Ergebnisse, direkte
+Handler-/Endpoint-Nutzung.
 
 ## Akzeptanzkriterien / Definition of Done
 

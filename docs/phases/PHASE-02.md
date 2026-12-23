@@ -9,7 +9,8 @@ Constraints bereitstellen.
 
 EF Core, `Npgsql`, UTC, `ApplicationDbContext`, Audit-/Report-/File-/Result-/Invitation-
 Modelle gemäß DATABASE, optimistische Concurrency, Migrationen und getrennte Laufzeit-/
-Migrationsberechtigung.
+Migrationsberechtigung. Nachträgliche Erweiterungen für Gruppen/Umfragen erfolgen als
+Catch-up in Phase 03A auf Basis dieser Phase.
 
 ## Voraussetzungen / Abhängigkeiten
 
