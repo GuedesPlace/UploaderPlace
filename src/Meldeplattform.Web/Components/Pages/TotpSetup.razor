@@ -8,6 +8,7 @@
 @using Meldeplattform.Infrastructure.Identity
 @using Microsoft.AspNetCore.Identity
 @using Microsoft.AspNetCore.Components.Authorization
+@using QRCoder
 @inject UserManager<ApplicationUser> UserManager
 @inject UrlEncoder UrlEncoder
 @inject SignInManager<ApplicationUser> SignInManager
@@ -43,9 +44,18 @@
 }
 else
 {
-    <p>Schlüssel in einer Authenticator-App hinterlegen:</p>
+    <p>Scannen Sie diesen QR-Code mit Ihrer Authenticator-App:</p>
+    @if (!string.IsNullOrEmpty(QrCodeDataUrl))
+    {
+        <div class="totp-qr-code">
+            <img src="@QrCodeDataUrl"
+                 alt="QR-Code für die TOTP-Einrichtung"
+                 width="220"
+                 height="220" />
+        </div>
+    }
+    <p>Alternativ Schlüssel manuell hinterlegen:</p>
     <p><code>@SharedKey</code></p>
-    <p>OTP-URI: <code>@AuthenticatorUri</code></p>
     @if (!string.IsNullOrEmpty(Message))
     {
         <div class="alert alert-danger" role="alert">@Message</div>
@@ -64,6 +74,7 @@ else
     private ApplicationUser? user;
     private string? SharedKey;
     private string? AuthenticatorUri;
+    private string? QrCodeDataUrl;
     private IEnumerable<string>? RecoveryCodes;
     private string? Message;
     private bool ShowRecoveryCodes = true;
@@ -93,6 +104,11 @@ else
         AuthenticatorUri =
             $"otpauth://totp/{UrlEncoder.Encode("Meldeplattform")}:{UrlEncoder.Encode(email)}" +
             $"?secret={key}&issuer={UrlEncoder.Encode("Meldeplattform")}&digits=6";
+
+        using var qrGenerator = new QRCodeGenerator();
+        using var qrCodeData = qrGenerator.CreateQrCode(AuthenticatorUri, QRCodeGenerator.ECCLevel.Q);
+        var qrCode = new PngByteQRCode(qrCodeData);
+        QrCodeDataUrl = $"data:image/png;base64,{Convert.ToBase64String(qrCode.GetGraphic(20))}";
     }
 
     private async Task VerifyAsync()
