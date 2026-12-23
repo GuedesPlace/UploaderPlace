@@ -144,7 +144,6 @@ else
             return;
         }
 
-        await SignInManager.RefreshSignInAsync(user);
         await SyncAuthenticationStateAsync(user);
         RecoveryCodes = await UserManager.GenerateNewTwoFactorRecoveryCodesAsync(user, 10);
         _ = Task.Run(async () =>
