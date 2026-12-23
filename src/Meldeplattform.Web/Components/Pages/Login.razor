@@ -1,0 +1,65 @@
+@page "/auth/login"
+@rendermode InteractiveServer
+@inject IJSRuntime JS
+
+<PageTitle>Anmelden</PageTitle>
+
+<h1>Anmelden</h1>
+
+@if (!string.IsNullOrWhiteSpace(Error))
+{
+    <div class="alert alert-danger" role="alert">
+        @(Error == "locked" ? "Das Konto ist vorübergehend gesperrt." : "Ungültige Zugangsdaten oder ein ungültiger Passkey.")
+    </div>
+}
+@if (!string.IsNullOrWhiteSpace(PasskeyError))
+{
+    <div class="alert alert-danger" role="alert">@PasskeyError</div>
+}
+
+<form id="password-form" @formname="password-login" method="post" action="/auth/login">
+    <AntiforgeryToken />
+    <div>
+        <label for="username">Benutzername</label>
+        <input id="username" name="UserName" autocomplete="username webauthn" required />
+    </div>
+    <div>
+        <label for="password">Passwort</label>
+        <input id="password" name="Password" type="password" autocomplete="current-password" required />
+    </div>
+    <button type="submit">Mit Passwort anmelden</button>
+</form>
+
+<hr />
+
+<form id="passkey-form" @formname="passkey-login" method="post" action="/auth/passkey/sign-in">
+    <AntiforgeryToken />
+    <div>
+        <label for="passkey-username">Benutzername für den Passkey</label>
+        <input id="passkey-username"
+               name="username"
+               autocomplete="username webauthn"
+               placeholder="Benutzername"
+               required />
+    </div>
+    <input id="passkey-credential" name="CredentialJson" type="hidden" />
+    <button type="button" @onclick="SignInWithPasskey">Mit Passkey anmelden</button>
+</form>
+
+@code {
+    [SupplyParameterFromQuery]
+    private string? Error { get; set; }
+    private string? PasskeyError { get; set; }
+
+    private async Task SignInWithPasskey()
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("MeldeplattformPasskeys.initiatePasskeyLogin", "passkey-form", "passkey-credential");
+        }
+        catch (JSException exception)
+        {
+            PasskeyError = exception.Message;
+        }
+    }
+}

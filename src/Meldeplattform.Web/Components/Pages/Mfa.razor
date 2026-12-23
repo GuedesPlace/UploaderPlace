@@ -1,0 +1,38 @@
+@page "/auth/mfa"
+@rendermode InteractiveServer
+
+<PageTitle>MFA bestätigen</PageTitle>
+
+<h1>MFA bestätigen</h1>
+
+@if (Error == "invalid")
+{
+    <div class="alert alert-danger" role="alert">Der Authenticator-Code ist ungültig.</div>
+}
+else if (Error == "recovery")
+{
+    <div class="alert alert-danger" role="alert">Der Recovery-Code ist ungültig oder wurde bereits verwendet.</div>
+}
+
+<form @formname="mfa-code" method="post" action="/auth/mfa/verify">
+    <AntiforgeryToken />
+    <input name="RememberMe" type="hidden" value="false" />
+    <input name="RememberMachine" type="hidden" value="false" />
+    <label for="code">Authenticator-Code</label>
+    <input id="code" name="Code" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required />
+    <button type="submit">Bestätigen</button>
+</form>
+
+<hr />
+
+<form @formname="mfa-recovery" method="post" action="/auth/mfa/recovery">
+    <AntiforgeryToken />
+    <label for="recovery">Recovery-Code</label>
+    <input id="recovery" name="Code" autocomplete="off" required />
+    <button type="submit">Mit Recovery-Code fortfahren</button>
+</form>
+
+@code {
+    [SupplyParameterFromQuery]
+    private string? Error { get; set; }
+}

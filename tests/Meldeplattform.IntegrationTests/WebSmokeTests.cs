@@ -60,6 +60,32 @@ public sealed class WebSmokeTests : IClassFixture<IdentityWebApplicationFactory>
             Assert.NotNull(policy);
         }
     }
+
+    [Fact]
+    public async Task MfaPages_AreReachable()
+    {
+        using var client = _factory.CreateClient();
+
+        using var loginResponse = await client.GetAsync("/auth/login");
+        using var mfaResponse = await client.GetAsync("/auth/mfa");
+
+        Assert.True(loginResponse.IsSuccessStatusCode);
+        Assert.True(mfaResponse.IsSuccessStatusCode);
+    }
+
+    [Fact]
+    public async Task LoginPage_RendersSeparatePasskeyUsernameField()
+    {
+        using var client = _factory.CreateClient();
+
+        using var response = await client.GetAsync("/auth/login");
+        var html = await response.Content.ReadAsStringAsync();
+
+        Assert.True(response.IsSuccessStatusCode);
+        Assert.Contains("id=\"username\"", html);
+        Assert.Contains("id=\"passkey-username\"", html);
+        Assert.DoesNotContain("id=\"username\" id=\"username\"", html);
+    }
 }
 
 public sealed class IdentityWebApplicationFactory : WebApplicationFactory<Program>
@@ -87,6 +113,13 @@ public sealed class MockAccountSignInService : IAccountSignInService
     public Task<AccountSignInResult> PasswordSignInAsync(
         string userName,
         string password,
+        CancellationToken cancellationToken = default)
+    {
+        return Task.FromResult(AccountSignInResult.Succeeded);
+    }
+
+    public Task<AccountSignInResult> PasskeySignInAsync(
+        string credentialJson,
         CancellationToken cancellationToken = default)
     {
         return Task.FromResult(AccountSignInResult.Succeeded);

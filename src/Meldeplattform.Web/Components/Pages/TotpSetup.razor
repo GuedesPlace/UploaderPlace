@@ -1,0 +1,180 @@
+@page "/auth/mfa/totp"
+@attribute [Authorize]
+@rendermode InteractiveServer
+@using System.ComponentModel.DataAnnotations
+@using System.Globalization
+@using System.Text
+@using System.Text.Encodings.Web
+@using Meldeplattform.Infrastructure.Identity
+@using Microsoft.AspNetCore.Identity
+@using Microsoft.AspNetCore.Components.Authorization
+@inject UserManager<ApplicationUser> UserManager
+@inject UrlEncoder UrlEncoder
+@inject SignInManager<ApplicationUser> SignInManager
+@inject IJSRuntime JS
+@inject AuthenticationStateProvider AuthenticationStateProvider
+
+<PageTitle>Authenticator-App einrichten</PageTitle>
+
+<h1>Authenticator-App einrichten</h1>
+
+@if (RecoveryCodes is not null)
+{
+    <div class="alert alert-warning">
+        Bewahren Sie diese Recovery-Codes sicher auf. Jeder Code ist einmalig.
+    </div>
+    <p><strong>Diese Codes werden nach 15 Sekunden ausgeblendet und nicht erneut angezeigt.</strong></p>
+    @if (ShowRecoveryCodes)
+    {
+    <ul id="recovery-code-list">
+        @foreach (var recoveryCode in RecoveryCodes)
+        {
+            <li>
+                <code>@recoveryCode</code>
+                <button type="button" @onclick="() => CopyRecoveryCodeAsync(recoveryCode)">Kopieren</button>
+            </li>
+        }
+    </ul>
+    }
+    else
+    {
+        <p>Recovery-Codes wurden ausgeblendet. Erzeugen Sie bei Bedarf neue Recovery-Codes in der Kontoverwaltung.</p>
+    }
+}
+else
+{
+    <p>Schlüssel in einer Authenticator-App hinterlegen:</p>
+    <p><code>@SharedKey</code></p>
+    <p>OTP-URI: <code>@AuthenticatorUri</code></p>
+    @if (!string.IsNullOrEmpty(Message))
+    {
+        <div class="alert alert-danger" role="alert">@Message</div>
+    }
+
+    <EditForm Model="Input" OnValidSubmit="VerifyAsync" FormName="totp-setup">
+        <DataAnnotationsValidator />
+        <ValidationSummary />
+        <label for="totp-code">Bestätigungscode</label>
+        <InputText id="totp-code" @bind-Value="Input.Code" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" />
+        <button type="submit">MFA aktivieren</button>
+    </EditForm>
+}
+
+@code {
+    private ApplicationUser? user;
+    private string? SharedKey;
+    private string? AuthenticatorUri;
+    private IEnumerable<string>? RecoveryCodes;
+    private string? Message;
+    private bool ShowRecoveryCodes = true;
+
+    [CascadingParameter]
+    private HttpContext HttpContext { get; set; } = default!;
+
+    [SupplyParameterFromForm]
+    private InputModel Input { get; set; } = default!;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Input ??= new();
+        user = await UserManager.GetUserAsync(HttpContext.User);
+        if (user is null)
+        {
+            return;
+        }
+
+        var key = await UserManager.GetAuthenticatorKeyAsync(user);
+        if (string.IsNullOrEmpty(key))
+        {
+            await UserManager.ResetAuthenticatorKeyAsync(user);
+            key = await UserManager.GetAuthenticatorKeyAsync(user);
+        }
+
+        SharedKey = FormatKey(key!);
+        var email = await UserManager.GetEmailAsync(user) ?? user.UserName ?? "user";
+        AuthenticatorUri =
+            $"otpauth://totp/{UrlEncoder.Encode("Meldeplattform")}:{UrlEncoder.Encode(email)}" +
+            $"?secret={key}&issuer={UrlEncoder.Encode("Meldeplattform")}&digits=6";
+    }
+
+    private async Task VerifyAsync()
+    {
+        if (user is null)
+        {
+            return;
+        }
+
+        var code = Input.Code.Replace(" ", string.Empty).Replace("-", string.Empty);
+        var valid = await UserManager.VerifyTwoFactorTokenAsync(
+            user,
+            UserManager.Options.Tokens.AuthenticatorTokenProvider,
+            code);
+        if (!valid)
+        {
+            Message = "Der Authenticator-Code ist ungültig.";
+            return;
+        }
+
+        var activation = await UserManager.SetTwoFactorEnabledAsync(user, true);
+        if (!activation.Succeeded)
+        {
+            Message = "Die MFA-Aktivierung konnte nicht gespeichert werden.";
+            return;
+        }
+
+        var stampResult = await UserManager.UpdateSecurityStampAsync(user);
+        if (!stampResult.Succeeded)
+        {
+            await UserManager.SetTwoFactorEnabledAsync(user, false);
+            Message = "Der Sicherheitsstatus konnte nicht aktualisiert werden.";
+            return;
+        }
+
+        await SignInManager.RefreshSignInAsync(user);
+        await SyncAuthenticationStateAsync(user);
+        RecoveryCodes = await UserManager.GenerateNewTwoFactorRecoveryCodesAsync(user, 10);
+        _ = Task.Run(async () =>
+        {
+            await Task.Delay(TimeSpan.FromSeconds(15));
+            ShowRecoveryCodes = false;
+            await InvokeAsync(StateHasChanged);
+        });
+    }
+
+    private async Task CopyRecoveryCodeAsync(string recoveryCode)
+    {
+        await JS.InvokeVoidAsync("MeldeplattformPasskeys.copyRecoveryCode", recoveryCode);
+    }
+
+    private async Task SyncAuthenticationStateAsync(ApplicationUser currentUser)
+    {
+        if (AuthenticationStateProvider is not IHostEnvironmentAuthenticationStateProvider hostProvider)
+        {
+            return;
+        }
+
+        var principal = await SignInManager.CreateUserPrincipalAsync(currentUser);
+        hostProvider.SetAuthenticationState(Task.FromResult(new AuthenticationState(principal)));
+    }
+
+    private static string FormatKey(string key)
+    {
+        var result = new StringBuilder();
+        for (var index = 0; index < key.Length; index += 4)
+        {
+            if (index > 0)
+            {
+                result.Append(' ');
+            }
+            result.Append(key.AsSpan(index, Math.Min(4, key.Length - index)));
+        }
+        return result.ToString().ToLowerInvariant();
+    }
+
+    private sealed class InputModel
+    {
+        [Required]
+        [RegularExpression("^[0-9]{6}$")]
+        public string Code { get; set; } = "";
+    }
+}
