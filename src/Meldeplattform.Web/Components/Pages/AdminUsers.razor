@@ -4,6 +4,7 @@
 @inject AuthenticationStateProvider AuthenticationStateProvider
 @inject IUserAdministrationService UserAdministration
 @inject ApplicationDbContext DbContext
+@inject NavigationManager Navigation
 
 <PageTitle>Benutzerverwaltung</PageTitle>
 <h1>Benutzerverwaltung</h1>
@@ -11,6 +12,12 @@
 @if (!string.IsNullOrWhiteSpace(StatusMessage))
 {
     <div role="status">@StatusMessage</div>
+}
+@if (!string.IsNullOrWhiteSpace(InvitationUrl))
+{
+    <p>
+        <a href="@InvitationUrl">Einladung jetzt annehmen</a>
+    </p>
 }
 
 <h2>Benutzer einladen</h2>
@@ -94,6 +101,7 @@ else
     private IReadOnlyCollection<UserProfile> Users { get; set; } = [];
     private IReadOnlyCollection<ReporterGroup> ActiveGroups { get; set; } = [];
     private string? StatusMessage { get; set; }
+    private string? InvitationUrl { get; set; }
     private ResetInputModel ResetModel { get; } = new();
 
     protected override async Task OnInitializedAsync()
@@ -136,8 +144,11 @@ else
                 [SelectedGroupId.Value],
                 null,
                 CancellationToken.None);
+            var invitationUrl = Navigation.ToAbsoluteUri(
+                $"/invite/{result.InvitationId}?Token={Uri.EscapeDataString(result.Token)}");
+            InvitationUrl = invitationUrl.AbsoluteUri;
             StatusMessage =
-                $"Einladung erstellt. Token nur über einen getrennten sicheren Kanal übergeben: {result.Token}";
+                "Einladung erstellt. Öffnen Sie den Aktivierungslink über einen sicheren Kanal.";
             InvitationModel.UserName = string.Empty;
             InvitationModel.Email = string.Empty;
             InvitationModel.PhoneNumber = null;
