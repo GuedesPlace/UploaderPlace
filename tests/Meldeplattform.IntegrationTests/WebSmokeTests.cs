@@ -1,12 +1,17 @@
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Meldeplattform.Application.Identity;
+using Microsoft.AspNetCore.TestHost;
 
 namespace Meldeplattform.IntegrationTests;
 
-public sealed class WebSmokeTests : IClassFixture<WebApplicationFactory<Program>>
+public sealed class WebSmokeTests : IClassFixture<IdentityWebApplicationFactory>
 {
-    private readonly WebApplicationFactory<Program> _factory;
+    private readonly IdentityWebApplicationFactory _factory;
 
-    public WebSmokeTests(WebApplicationFactory<Program> factory)
+    public WebSmokeTests(IdentityWebApplicationFactory factory)
     {
         _factory = factory;
     }
@@ -21,5 +26,51 @@ public sealed class WebSmokeTests : IClassFixture<WebApplicationFactory<Program>
         Assert.True(
             response.IsSuccessStatusCode,
             $"Expected a successful response, but received {(int)response.StatusCode}.");
+    }
+
+    [Fact]
+    public async Task SignInService_IsMocked_WithoutDatabaseBackend()
+    {
+        using var scope = _factory.Services.CreateScope();
+        var signIn = scope.ServiceProvider.GetRequiredService<IAccountSignInService>();
+        var result = await signIn.PasswordSignInAsync("bootstrap-user", "irrelevant");
+
+        Assert.Equal(AccountSignInResult.Succeeded, result);
+    }
+}
+
+public sealed class IdentityWebApplicationFactory : WebApplicationFactory<Program>
+{
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        builder.ConfigureAppConfiguration((_, configuration) =>
+        {
+            configuration.AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Meldeplattform:PostgresConnection"] =
+                    "Host=localhost;Port=5432;Database=meldeplattform_mock;Username=mock;Password=mock",
+                ["Meldeplattform:Identity:EnableBootstrapAdmin"] = "false"
+            });
+        });
+        builder.ConfigureTestServices(services =>
+        {
+            services.AddScoped<IAccountSignInService, MockAccountSignInService>();
+        });
+    }
+}
+
+public sealed class MockAccountSignInService : IAccountSignInService
+{
+    public Task<AccountSignInResult> PasswordSignInAsync(
+        string userName,
+        string password,
+        CancellationToken cancellationToken = default)
+    {
+        return Task.FromResult(AccountSignInResult.Succeeded);
+    }
+
+    public Task SignOutAsync(CancellationToken cancellationToken = default)
+    {
+        return Task.CompletedTask;
     }
 }

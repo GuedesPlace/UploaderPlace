@@ -19,7 +19,13 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\src\Meldeplattform.Application\Meldeplattform.Application.csproj" />
     <ProjectReference Include="..\..\src\Meldeplattform.Domain\Meldeplattform.Domain.csproj" />
+    <ProjectReference Include="..\..\src\Meldeplattform.Infrastructure\Meldeplattform.Infrastructure.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
 
 </Project>
