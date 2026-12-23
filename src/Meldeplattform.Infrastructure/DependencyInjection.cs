@@ -1,4 +1,5 @@
 using Meldeplattform.Application.Persistence;
+using Meldeplattform.Application.Authorization;
 using Meldeplattform.Application.Identity;
 using Meldeplattform.Infrastructure.Persistence;
 using Meldeplattform.Infrastructure.Persistence.Repositories;
@@ -6,6 +7,7 @@ using Meldeplattform.Infrastructure.Identity;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.AspNetCore.Authorization;
 
 namespace Meldeplattform.Infrastructure;
 
@@ -30,6 +32,45 @@ public static class DependencyInjection
         services.AddScoped<IUnitOfWork>(provider =>
             provider.GetRequiredService<ApplicationDbContext>());
         services.AddScoped<IAccountSignInService, AccountSignInService>();
+        services.AddScoped<AuthorizationPrincipalVerifier>();
+        services.AddScoped<IAuthorizationHandler, ActiveAccountAuthorizationHandler>();
+        services.AddScoped<IAuthorizationHandler, MfaAuthorizationHandler>();
+        services.AddScoped<IAuthorizationHandler, GroupManagementAuthorizationHandler>();
+        services.AddScoped<IAuthorizationHandler, SurveyParticipationAuthorizationHandler>();
+        services.AddScoped<IAuthorizationHandler, OpenSurveyAuthorizationHandler>();
+        services.AddScoped<IAuthorizationHandler, ReportOwnerAuthorizationHandler>();
+        services.AddScoped<IAuthorizationHandler, UploadedFileOwnerAuthorizationHandler>();
+        services.AddScoped<IAuthorizationHandler, PublishedResultParticipantAuthorizationHandler>();
+        services.AddAuthorization(options =>
+        {
+            options.DefaultPolicy = new AuthorizationPolicyBuilder()
+                .RequireAuthenticatedUser()
+                .AddRequirements(new ActiveAccountRequirement())
+                .Build();
+
+            options.AddPolicy(AuthorizationPolicies.Authenticated, policy =>
+                policy.RequireAuthenticatedUser());
+            options.AddPolicy(AuthorizationPolicies.ActiveAccount, policy =>
+                policy.RequireAuthenticatedUser()
+                    .AddRequirements(new ActiveAccountRequirement()));
+            options.AddPolicy(AuthorizationPolicies.ActiveMfaAccount, policy =>
+                policy.RequireAuthenticatedUser()
+                    .AddRequirements(new ActiveAccountRequirement(), new MfaConfiguredRequirement()));
+            options.AddPolicy(AuthorizationPolicies.AdminOnly, policy =>
+                policy.RequireRole(AuthorizationRoles.Admin)
+                    .RequireAuthenticatedUser()
+                    .AddRequirements(new ActiveAccountRequirement(), new MfaConfiguredRequirement()));
+            options.AddPolicy(AuthorizationPolicies.ReporterOnly, policy =>
+                policy.RequireRole(AuthorizationRoles.Reporter)
+                    .RequireAuthenticatedUser()
+                    .AddRequirements(new ActiveAccountRequirement(), new MfaConfiguredRequirement()));
+            options.AddPolicy(AuthorizationPolicies.AdminOrReporter, policy =>
+                policy.RequireAssertion(context =>
+                        context.User.IsInRole(AuthorizationRoles.Admin) ||
+                        context.User.IsInRole(AuthorizationRoles.Reporter))
+                    .RequireAuthenticatedUser()
+                    .AddRequirements(new ActiveAccountRequirement(), new MfaConfiguredRequirement()));
+        });
         services.AddIdentity<ApplicationUser, IdentityRole<Guid>>(options =>
             {
                 options.Stores.SchemaVersion = IdentitySchemaVersions.Version3;

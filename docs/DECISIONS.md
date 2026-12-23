@@ -144,6 +144,31 @@ Annehmen einer Einladung offene Umfragen der gewählten Gruppen gezielt zuweisen
 `Report` und `Result` werden verpflichtend über `SurveyId` gebunden. `ResultRecipient`
 wird nicht als zweite, parallele Berechtigungsquelle fortgeführt.
 
+## ADR-016 – Zentralisierte Rollen und Resource-Authorization
+
+**Entschieden:** Rollennamen, named Policies und Authorization-Requirements werden in
+`Meldeplattform.Application.Authorization` zentral definiert. ASP.NET-Handler in
+`Meldeplattform.Infrastructure.Identity` erzwingen aktiven Kontostatus, MFA-Konfiguration,
+Rollen, Ownership, Umfrageteilnahme und veröffentlichte Ergebnissichtbarkeit.
+**Begründung:** Eine gemeinsame Policy- und Handlerbasis verhindert divergierende UI-,
+Endpoint- und Fachprüfungen. Serverseitige Prüfung bleibt für jeden Resource-Zugriff
+verbindlich.
+**Alternative:** Nur Rollenattribute oder ausschließlich UI-Ausblendung (verworfen wegen
+unvollständiger Schutzwirkung und IDOR-Risiko).
+**Folge:** Standardmäßig wird ein aktiver Principal verlangt; MFA wird über die explizite
+Policy `ActiveMfaAccount` für sensitive Operationen erzwungen. Blazor
+`AuthorizeRouteView` und Endpunkt-Policies verwenden dieselben Guards. Ressourcenspezifische
+Entscheidungen berücksichtigen Umfrage-Snapshot, Eigentümer, Status und Ablauf.
+
+### ADR-016 Nachtrag (Phase 04 Hotfix)
+
+Die `DefaultPolicy` verlangt bewusst nur `ActiveAccountRequirement` und **keine**
+MFA-Anforderung. Hintergrund ist das MFA-Onboarding in Phase 05: Benutzer müssen sich vor
+konfigurierter MFA anmelden und Einrichtungsabläufe erreichen können. Für sensitive
+Operationen wird stattdessen die benannte Policy `ActiveMfaAccount` explizit eingesetzt.
+Der Logout-Endpunkt bleibt absichtlich bei `Authenticated`, weil hier kein zusätzlicher
+MFA-Schutz benötigt wird.
+
 ## Offene Entscheidungen
 
 Die Entscheidungen müssen vor der jeweils genannten Phase getroffen und hier protokolliert

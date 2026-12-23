@@ -5,7 +5,8 @@ namespace Meldeplattform.Infrastructure.Identity;
 
 public sealed class BootstrapAdminSeeder(
     IConfiguration configuration,
-    UserManager<ApplicationUser> userManager)
+    UserManager<ApplicationUser> userManager,
+    RoleManager<IdentityRole<Guid>> roleManager)
 {
     public async Task SeedAsync(CancellationToken cancellationToken = default)
     {
@@ -17,6 +18,28 @@ public sealed class BootstrapAdminSeeder(
             return;
         }
 
+        foreach (var roleName in new[]
+                 {
+                     Meldeplattform.Application.Authorization.AuthorizationRoles.Admin,
+                     Meldeplattform.Application.Authorization.AuthorizationRoles.Reporter
+                 })
+        {
+            if (!await roleManager.RoleExistsAsync(roleName))
+            {
+                var roleResult = await roleManager.CreateAsync(new IdentityRole<Guid>
+                {
+                    Id = Guid.NewGuid(),
+                    Name = roleName
+                });
+                if (!roleResult.Succeeded)
+                {
+                    throw new InvalidOperationException(
+                        "A required Identity role could not be created: " +
+                        string.Join("; ", roleResult.Errors.Select(error => error.Code)));
+                }
+            }
+        }
+
         var userName = configuration["Meldeplattform:Identity:BootstrapAdminUserName"];
         var password = Environment.GetEnvironmentVariable("MELDEPLATTFORM_BOOTSTRAP_ADMIN_PASSWORD");
         if (string.IsNullOrWhiteSpace(userName) || string.IsNullOrWhiteSpace(password))
@@ -25,8 +48,22 @@ public sealed class BootstrapAdminSeeder(
                 "The bootstrap admin requires an explicit user name and MELDEPLATTFORM_BOOTSTRAP_ADMIN_PASSWORD.");
         }
 
-        if (await userManager.FindByNameAsync(userName) is not null)
+        var existingUser = await userManager.FindByNameAsync(userName);
+        if (existingUser is not null)
         {
+            if (!await userManager.IsInRoleAsync(
+                    existingUser,
+                    Meldeplattform.Application.Authorization.AuthorizationRoles.Admin))
+            {
+                var roleResult = await userManager.AddToRoleAsync(
+                    existingUser,
+                    Meldeplattform.Application.Authorization.AuthorizationRoles.Admin);
+                if (!roleResult.Succeeded)
+                {
+                    throw new InvalidOperationException(
+                        "The bootstrap admin could not be assigned the ADMIN role.");
+                }
+            }
             return;
         }
 
@@ -45,6 +82,15 @@ public sealed class BootstrapAdminSeeder(
             throw new InvalidOperationException(
                 "The bootstrap admin could not be created: " +
                 string.Join("; ", result.Errors.Select(error => error.Code)));
+        }
+
+        var addRoleResult = await userManager.AddToRoleAsync(
+            user,
+            Meldeplattform.Application.Authorization.AuthorizationRoles.Admin);
+        if (!addRoleResult.Succeeded)
+        {
+            throw new InvalidOperationException(
+                "The bootstrap admin could not be assigned the ADMIN role.");
         }
     }
 }

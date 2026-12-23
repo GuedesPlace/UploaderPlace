@@ -4,6 +4,8 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Meldeplattform.Application.Identity;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.AspNetCore.Authorization;
+using Meldeplattform.Application.Authorization;
 
 namespace Meldeplattform.IntegrationTests;
 
@@ -36,6 +38,27 @@ public sealed class WebSmokeTests : IClassFixture<IdentityWebApplicationFactory>
         var result = await signIn.PasswordSignInAsync("bootstrap-user", "irrelevant");
 
         Assert.Equal(AccountSignInResult.Succeeded, result);
+    }
+
+    [Fact]
+    public async Task AuthorizationPolicies_AreRegistered()
+    {
+        using var scope = _factory.Services.CreateScope();
+        var provider = scope.ServiceProvider.GetRequiredService<IAuthorizationPolicyProvider>();
+
+        foreach (var policyName in new[]
+                 {
+                     AuthorizationPolicies.Authenticated,
+                     AuthorizationPolicies.ActiveAccount,
+                     AuthorizationPolicies.ActiveMfaAccount,
+                     AuthorizationPolicies.AdminOnly,
+                     AuthorizationPolicies.ReporterOnly,
+                     AuthorizationPolicies.AdminOrReporter
+                 })
+        {
+            var policy = await provider.GetPolicyAsync(policyName);
+            Assert.NotNull(policy);
+        }
     }
 }
 
