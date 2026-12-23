@@ -14,7 +14,7 @@ else if (Error == "recovery")
     <div class="alert alert-danger" role="alert">Der Recovery-Code ist ungültig oder wurde bereits verwendet.</div>
 }
 
-<form method="post" action="/auth/mfa/verify">
+<form @formname="mfa-code" method="post" action="/auth/mfa/verify">
     <AntiforgeryToken />
     <input name="RememberMe" type="hidden" value="false" />
     <input name="RememberMachine" type="hidden" value="false" />
@@ -25,7 +25,7 @@ else if (Error == "recovery")
 
 <hr />
 
-<form method="post" action="/auth/mfa/recovery">
+<form @formname="mfa-recovery" method="post" action="/auth/mfa/recovery">
     <AntiforgeryToken />
     <label for="recovery">Recovery-Code</label>
     <input id="recovery" name="Code" autocomplete="off" required />

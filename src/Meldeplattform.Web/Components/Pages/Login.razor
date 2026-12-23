@@ -13,7 +13,7 @@
     </div>
 }
 
-<form id="password-form" method="post" action="/auth/login">
+<form id="password-form" @formname="password-login" method="post" action="/auth/login">
     <AntiforgeryToken />
     <div>
         <label for="username">Benutzername</label>
@@ -28,7 +28,7 @@
 
 <hr />
 
-<form id="passkey-form" method="post" action="/auth/passkey/sign-in">
+<form id="passkey-form" @formname="passkey-login" method="post" action="/auth/passkey/sign-in">
     <AntiforgeryToken />
     <input id="passkey-credential" name="CredentialJson" type="hidden" />
     <button type="button" @onclick="SignInWithPasskey">Mit Passkey anmelden</button>

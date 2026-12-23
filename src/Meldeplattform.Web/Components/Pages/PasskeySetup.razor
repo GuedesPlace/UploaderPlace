@@ -15,7 +15,7 @@
     </div>
 }
 
-<form id="passkey-create-form" method="post" action="/auth/passkey/attest">
+<form id="passkey-create-form" @formname="passkey-create" method="post" action="/auth/passkey/attest">
     <AntiforgeryToken />
     <input id="passkey-create-credential" name="CredentialJson" type="hidden" />
     <button type="button" @onclick="CreatePasskey">Neuen Passkey registrieren</button>
