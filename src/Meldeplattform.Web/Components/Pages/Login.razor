@@ -97,7 +97,10 @@
             }
             else
             {
-                Error = result == AccountSignInResult.LockedOut ? "locked" : "invalid";
+                httpContext.Response.Redirect(
+                    result == AccountSignInResult.LockedOut
+                        ? "/auth/login?error=locked"
+                        : "/auth/login?error=invalid");
             }
         }
         else if (handler == "passkey-login")
