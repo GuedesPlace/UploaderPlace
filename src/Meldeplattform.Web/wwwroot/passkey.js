@@ -1,4 +1,21 @@
 window.MeldeplattformPasskeys = {
+    ensureFormHandler(formId, handlerName) {
+        const form = document.getElementById(formId);
+        let handler = form.querySelector('input[name="_handler"]');
+        if (!handler) {
+            handler = document.createElement("input");
+            handler.type = "hidden";
+            handler.name = "_handler";
+            form.appendChild(handler);
+        }
+        handler.value = handlerName;
+    },
+
+    submitPasswordLogin(formId) {
+        this.ensureFormHandler(formId, "password-login");
+        document.getElementById(formId).submit();
+    },
+
     isDevelopmentEnvironment() {
         return ["localhost", "127.0.0.1", "::1"].includes(window.location.hostname);
     },
@@ -87,6 +104,7 @@ window.MeldeplattformPasskeys = {
         }
 
         document.getElementById(credentialElementId).value = JSON.stringify(credential);
+        this.ensureFormHandler(formId, "passkey-login");
         form.submit();
     },
 
@@ -135,6 +153,7 @@ window.MeldeplattformPasskeys = {
         }
 
         document.getElementById(credentialElementId).value = JSON.stringify(credential);
+        this.ensureFormHandler(formId, "passkey-create");
         form.submit();
     }
 };
