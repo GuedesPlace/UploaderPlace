@@ -4,8 +4,10 @@
 @inject IJSRuntime JS
 @inject UserManager<ApplicationUser> UserManager
 @inject IConfiguration Configuration
+@inject AuthenticationStateProvider AuthenticationStateProvider
 @using Meldeplattform.Infrastructure.Identity
 @using Microsoft.AspNetCore.Identity
+@using Microsoft.AspNetCore.Components.Authorization
 
 <PageTitle>Passkey einrichten</PageTitle>
 
@@ -50,13 +52,11 @@
     private int MaxPasskeysPerUser { get; set; }
     private string? PasskeyError { get; set; }
 
-    [CascadingParameter]
-    private HttpContext HttpContext { get; set; } = default!;
-
     protected override async Task OnInitializedAsync()
     {
         MaxPasskeysPerUser = Configuration.GetValue<int?>("Meldeplattform:Passkey:MaxPerUser") ?? 5;
-        var user = await UserManager.GetUserAsync(HttpContext.User);
+        var authenticationState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+        var user = await UserManager.GetUserAsync(authenticationState.User);
         if (user is null)
         {
             return;

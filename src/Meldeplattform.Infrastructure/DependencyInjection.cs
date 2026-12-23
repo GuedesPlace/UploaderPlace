@@ -43,11 +43,11 @@ public static class DependencyInjection
         services.AddScoped<IAuthorizationHandler, ReportOwnerAuthorizationHandler>();
         services.AddScoped<IAuthorizationHandler, UploadedFileOwnerAuthorizationHandler>();
         services.AddScoped<IAuthorizationHandler, PublishedResultParticipantAuthorizationHandler>();
+        services.AddScoped<IUserClaimsPrincipalFactory<ApplicationUser>, MfaClaimsPrincipalFactory>();
         services.AddAuthorization(options =>
         {
             options.DefaultPolicy = new AuthorizationPolicyBuilder()
                 .RequireAuthenticatedUser()
-                .AddRequirements(new ActiveAccountRequirement())
                 .Build();
 
             options.AddPolicy(AuthorizationPolicies.Authenticated, policy =>

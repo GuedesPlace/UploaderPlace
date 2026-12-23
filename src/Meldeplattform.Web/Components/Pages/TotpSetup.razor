@@ -68,16 +68,14 @@ else
     private string? Message;
     private bool ShowRecoveryCodes = true;
 
-    [CascadingParameter]
-    private HttpContext HttpContext { get; set; } = default!;
-
     [SupplyParameterFromForm]
     private InputModel Input { get; set; } = default!;
 
     protected override async Task OnInitializedAsync()
     {
         Input ??= new();
-        user = await UserManager.GetUserAsync(HttpContext.User);
+        var authenticationState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+        user = await UserManager.GetUserAsync(authenticationState.User);
         if (user is null)
         {
             return;
