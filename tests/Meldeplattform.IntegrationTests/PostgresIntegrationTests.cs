@@ -322,10 +322,10 @@ public sealed class PostgresIntegrationTests
             dbContext.UploadedFiles.Add(storedFile);
             await dbContext.SaveChangesAsync();
 
-            CreateBinaryFile(rootPath, "quarantine", quarantinedKey);
-            CreateBinaryFile(rootPath, "active", pendingDeleteKey);
+            CreateBinaryFile(rootPath, "quarantine", quarantinedKey, old.UtcDateTime);
+            CreateBinaryFile(rootPath, "active", pendingDeleteKey, old.UtcDateTime);
             CreateBinaryFile(rootPath, "active", storedKey);
-            CreateBinaryFile(rootPath, "quarantine", orphanKey);
+            CreateBinaryFile(rootPath, "quarantine", orphanKey, old.UtcDateTime);
 
             var cleanup = scope.ServiceProvider.GetServices<IHostedService>()
                 .OfType<QuarantineCleanupService>()
@@ -764,9 +764,18 @@ public sealed class PostgresIntegrationTests
         return new ClaimsPrincipal(identity);
     }
 
-    private static void CreateBinaryFile(string rootPath, string folder, string storageKey)
+    private static void CreateBinaryFile(
+        string rootPath,
+        string folder,
+        string storageKey,
+        DateTime? lastWriteTimeUtc = null)
     {
-        File.WriteAllBytes(Path.Combine(rootPath, folder, storageKey + ".bin"), [1, 2, 3, 4]);
+        var path = Path.Combine(rootPath, folder, storageKey + ".bin");
+        File.WriteAllBytes(path, [1, 2, 3, 4]);
+        if (lastWriteTimeUtc is not null)
+        {
+            File.SetLastWriteTimeUtc(path, DateTime.SpecifyKind(lastWriteTimeUtc.Value, DateTimeKind.Utc));
+        }
     }
 
     private sealed class FailingCleanupFileStorage : IFileStorage
