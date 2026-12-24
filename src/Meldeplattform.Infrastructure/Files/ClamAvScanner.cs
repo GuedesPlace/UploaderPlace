@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Meldeplattform.Application.Files;
 using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Logging;
 
 namespace Meldeplattform.Infrastructure.Files;
 
@@ -15,10 +16,14 @@ public sealed class ClamAvScannerOptions
 public sealed class ClamAvScanner : IMalwareScanner
 {
     private readonly ClamAvScannerOptions _options;
+    private readonly ILogger<ClamAvScanner> _logger;
 
-    public ClamAvScanner(IOptions<ClamAvScannerOptions> options)
+    public ClamAvScanner(
+        IOptions<ClamAvScannerOptions> options,
+        ILogger<ClamAvScanner> logger)
     {
         _options = options.Value;
+        _logger = logger;
     }
 
     public async Task<MalwareScanResult> ScanAsync(
@@ -65,11 +70,23 @@ public sealed class ClamAvScanner : IMalwareScanner
             try
             {
                 process.Kill(entireProcessTree: true);
+                if (!process.WaitForExit(5_000))
+                {
+                    _logger.LogError("ClamAV timeout handling could not confirm process termination.");
+                    return new MalwareScanResult(
+                        MalwareScanStatus.Error,
+                        "ClamAV scan timed out and process termination could not be confirmed.");
+                }
             }
-            catch
+            catch (Exception exception)
             {
+                _logger.LogError(
+                    "ClamAV timeout handling failed to terminate scanner process. Error type: {ErrorType}.",
+                    exception.GetType().Name);
+                return new MalwareScanResult(
+                    MalwareScanStatus.Error,
+                    "ClamAV scan timed out and process termination failed.");
             }
-
             return new MalwareScanResult(MalwareScanStatus.Error, "ClamAV scan timed out.");
         }
 

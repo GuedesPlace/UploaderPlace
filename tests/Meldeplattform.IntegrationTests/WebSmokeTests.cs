@@ -6,6 +6,7 @@ using Meldeplattform.Application.Identity;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.AspNetCore.Authorization;
 using Meldeplattform.Application.Authorization;
+using Meldeplattform.Infrastructure.Identity;
 
 namespace Meldeplattform.IntegrationTests;
 
@@ -59,6 +60,15 @@ public sealed class WebSmokeTests : IClassFixture<IdentityWebApplicationFactory>
             var policy = await provider.GetPolicyAsync(policyName);
             Assert.NotNull(policy);
         }
+    }
+
+    [Fact]
+    public void UploadedFileAuthorizationHandler_IsRegistered()
+    {
+        using var scope = _factory.Services.CreateScope();
+        var handlers = scope.ServiceProvider.GetServices<IAuthorizationHandler>().ToList();
+
+        Assert.Contains(handlers, handler => handler is UploadedFileOwnerAuthorizationHandler);
     }
 
     [Fact]

@@ -11,6 +11,10 @@ public interface IFileStorage
 
     Task DeleteAsync(string storageKey, CancellationToken cancellationToken = default);
 
+    Task DeleteQuarantineArtifactsAsync(
+        string storageKey,
+        CancellationToken cancellationToken = default);
+
     Task<Stream?> OpenActiveAsync(
         string storageKey,
         CancellationToken cancellationToken = default);

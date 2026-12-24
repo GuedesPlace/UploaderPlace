@@ -16,12 +16,12 @@ public sealed class QuarantineCleanupService(
     {
         while (!stoppingToken.IsCancellationRequested)
         {
-            await CleanupAsync(stoppingToken);
+            await RunCleanupOnceAsync(stoppingToken);
             await Task.Delay(TimeSpan.FromHours(1), stoppingToken);
         }
     }
 
-    private async Task CleanupAsync(CancellationToken cancellationToken)
+    public async Task RunCleanupOnceAsync(CancellationToken cancellationToken = default)
     {
         try
         {
@@ -41,13 +41,39 @@ public sealed class QuarantineCleanupService(
 
             foreach (var file in expiredFiles)
             {
-                await storage.DeleteAsync(file.StorageKey, cancellationToken);
-                file.MarkDeleted();
+                try
+                {
+                    if (file.StorageStatus == FileStorageStatus.PendingDelete)
+                    {
+                        await storage.DeleteAsync(file.StorageKey, cancellationToken);
+                    }
+                    else
+                    {
+                        await storage.DeleteQuarantineArtifactsAsync(file.StorageKey, cancellationToken);
+                    }
+                    file.MarkDeleted();
+                }
+                catch (Exception exception)
+                {
+                    logger.LogWarning(
+                        "Cleanup could not remove upload artifacts for file {FileId}. Error type: {ErrorType}.",
+                        file.Id,
+                        exception.GetType().Name);
+                }
             }
 
             foreach (var key in await storage.ListExpiredQuarantineKeysAsync(cutoff, cancellationToken))
             {
-                await storage.DeleteAsync(key, cancellationToken);
+                try
+                {
+                    await storage.DeleteQuarantineArtifactsAsync(key, cancellationToken);
+                }
+                catch (Exception exception)
+                {
+                    logger.LogWarning(
+                        "Cleanup could not remove orphaned quarantine artifact. Error type: {ErrorType}.",
+                        exception.GetType().Name);
+                }
             }
 
             await dbContext.SaveChangesAsync(cancellationToken);

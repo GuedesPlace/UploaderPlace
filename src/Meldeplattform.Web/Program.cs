@@ -477,7 +477,7 @@ app.MapGet("/files/{fileId:guid}", async (
     var file = await dbContext.UploadedFiles
         .Include(item => item.Report)
         .SingleOrDefaultAsync(item => item.Id == fileId, cancellationToken);
-    if (file is null)
+    if (file is null || file.Report is null)
     {
         return Results.NotFound();
     }
@@ -486,19 +486,17 @@ app.MapGet("/files/{fileId:guid}", async (
         httpContext.User,
         file,
         new UploadedFileOwnerRequirement());
-    if (!authorizationResult.Succeeded ||
-        file.StorageStatus != FileStorageStatus.Stored ||
-        file.Report is null)
+    if (!authorizationResult.Succeeded)
+    {
+        return Results.NotFound();
+    }
+
+    if (file.StorageStatus != FileStorageStatus.Stored)
     {
         return Results.NotFound();
     }
 
     var report = file.Report;
-    if (report is null)
-    {
-        return Results.NotFound();
-    }
-
     var now = DateTimeOffset.UtcNow;
     if (RetentionPolicy.IsExpired(report.ExpiresAtUtc, now) ||
         report.Status == ReportStatus.Expired)

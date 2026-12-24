@@ -1,10 +1,15 @@
 using Meldeplattform.Application.Files;
 using Microsoft.Extensions.Options;
+using System.Text.RegularExpressions;
 
 namespace Meldeplattform.Infrastructure.Files;
 
 public sealed class LocalFileStorage : IFileStorage
 {
+    private static readonly Regex StorageKeyRegex = new(
+        "^[a-f0-9]{32}$",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
     private readonly string _rootPath;
     private readonly string _tempPath;
     private readonly string _quarantinePath;
@@ -30,6 +35,7 @@ public sealed class LocalFileStorage : IFileStorage
         string storageKey,
         CancellationToken cancellationToken = default)
     {
+        ValidateStorageKey(storageKey);
         var tempPath = GetTempPath(storageKey);
         var quarantinePath = GetQuarantinePath(storageKey);
         await using var output = new FileStream(
@@ -50,7 +56,7 @@ public sealed class LocalFileStorage : IFileStorage
         }
         catch
         {
-            TryDelete(tempPath);
+            DeleteIfPresent(tempPath);
             throw;
         }
 
@@ -60,27 +66,42 @@ public sealed class LocalFileStorage : IFileStorage
 
     public Task MoveToActiveAsync(string storageKey, CancellationToken cancellationToken = default)
     {
+        ValidateStorageKey(storageKey);
         var quarantinePath = GetQuarantinePath(storageKey);
         var activePath = GetActivePath(storageKey);
-        if (!File.Exists(quarantinePath) ||
-            !string.Equals(
-                Path.GetDirectoryName(quarantinePath),
-                _quarantinePath,
-                StringComparison.Ordinal))
+        if (!File.Exists(quarantinePath))
         {
-            throw new InvalidOperationException("Quarantined file is missing or outside the quarantine directory.");
+            throw new FileNotFoundException(
+                "The quarantined file is not available for activation.",
+                storageKey);
         }
 
-        File.Move(quarantinePath, activePath);
+        if (File.Exists(activePath))
+        {
+            throw new IOException("An active file with the same storage key already exists.");
+        }
+
+        File.Move(quarantinePath, activePath, overwrite: false);
         RestrictFilePermissions(activePath);
         return Task.CompletedTask;
     }
 
     public Task DeleteAsync(string storageKey, CancellationToken cancellationToken = default)
     {
-        TryDelete(GetTempPath(storageKey));
-        TryDelete(GetQuarantinePath(storageKey));
-        TryDelete(GetActivePath(storageKey));
+        ValidateStorageKey(storageKey);
+        DeleteIfPresent(GetTempPath(storageKey));
+        DeleteIfPresent(GetQuarantinePath(storageKey));
+        DeleteIfPresent(GetActivePath(storageKey));
+        return Task.CompletedTask;
+    }
+
+    public Task DeleteQuarantineArtifactsAsync(
+        string storageKey,
+        CancellationToken cancellationToken = default)
+    {
+        ValidateStorageKey(storageKey);
+        DeleteIfPresent(GetTempPath(storageKey));
+        DeleteIfPresent(GetQuarantinePath(storageKey));
         return Task.CompletedTask;
     }
 
@@ -149,17 +170,19 @@ public sealed class LocalFileStorage : IFileStorage
             UnixFileMode.UserRead | UnixFileMode.UserWrite);
     }
 
-    private static void TryDelete(string path)
+    private static void DeleteIfPresent(string path)
     {
-        try
+        if (File.Exists(path))
         {
-            if (File.Exists(path))
-            {
-                File.Delete(path);
-            }
+            File.Delete(path);
         }
-        catch
+    }
+
+    private static void ValidateStorageKey(string storageKey)
+    {
+        if (!StorageKeyRegex.IsMatch(storageKey))
         {
+            throw new ArgumentException("The storage key has an invalid format.", nameof(storageKey));
         }
     }
 }
