@@ -86,6 +86,25 @@ public sealed class WebSmokeTests : IClassFixture<IdentityWebApplicationFactory>
         Assert.Contains("id=\"passkey-username\"", html);
         Assert.DoesNotContain("id=\"username\" id=\"username\"", html);
     }
+
+    [Fact]
+    public async Task Phase06Pages_AreNotPublicRegistration()
+    {
+        using var client = _factory.CreateClient();
+
+        using var activateResponse = await client.GetAsync(
+            $"/invite/{Guid.NewGuid()}");
+        var activateHtml = await activateResponse.Content.ReadAsStringAsync();
+        using var registerResponse = await client.GetAsync("/auth/register");
+        using var inviteResponse = await client.GetAsync("/admin/users");
+        var inviteHtml = await inviteResponse.Content.ReadAsStringAsync();
+
+        Assert.True(activateResponse.IsSuccessStatusCode);
+        Assert.Contains("id=\"invite-token\"", activateHtml);
+        Assert.DoesNotContain("?Token=", activateHtml);
+        Assert.Equal(System.Net.HttpStatusCode.NotFound, registerResponse.StatusCode);
+        Assert.DoesNotContain("Benutzer einladen", inviteHtml);
+    }
 }
 
 public sealed class IdentityWebApplicationFactory : WebApplicationFactory<Program>

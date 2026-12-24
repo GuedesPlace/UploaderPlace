@@ -198,6 +198,34 @@ WebAuthn-Origin-Bindung und schützt den Store vor ungebremstem Credential-Wachs
 **Folge:** Challenge-Endpunkte validieren das Passkey-Limit bereits vor der Erstellung.
 MFA- und Passkey-Endpunkte verwenden zusätzlich serverseitige Rate-Limits.
 
+## ADR-019 – ADMIN-geführte Benutzerverwaltung und Einladungen
+
+**Entschieden:** Benutzer werden ausschließlich über ADMIN-Einladungen angelegt.
+Einladungen verwenden einen 256-Bit-CSPRNG-Token, speichern nur den SHA-256-Hash, haben
+eine Lebensdauer von 24 Stunden, verbrauchen sich einmalig und verlangen mindestens eine
+aktive Reporter-Gruppe.
+**Entschieden:** Der Profilumfang umfasst `UserName`, `Email` und optionales
+`PhoneNumber`; fremde Profile dürfen nur durch ADMINs geändert werden.
+**Entschieden:** Aktivierung setzt Identität und Passwort, übernimmt Gruppenmitgliedschaften
+und optional ausgewählte offene Umfragen als Snapshot. Der Account bleibt bis zur MFA-
+Einrichtung gesperrt.
+**Entschieden:** Passwort-/MFA-Reset widerruft Security Stamps, entfernt Passkey-
+Credentials, deaktiviert TOTP und sperrt den Account erneut.
+
+**Entschieden:** Die Benutzerverwaltung führt pro Nutzer den Status der neuesten Einladung
+(`Ausstehend`, `Angenommen`, `Abgelaufen`, `Widerrufen`) und deren Ablaufzeit. Für einen
+noch nicht aktivierten Account kann ein neuer Link erzeugt werden. Dabei werden alle
+offenen Einladungen desselben Nutzers widerrufen und eine neue 24-Stunden-Einladung mit
+den bisherigen Gruppen-/Umfrageauswahlen angelegt.
+**Begründung:** Einladungsnutzung und Anmeldung werden getrennt; Aktivierung ohne MFA wird
+technisch verhindert, und Identity-Felder bilden die verbindliche Profilbasis.
+**Alternative:** Öffentliche Registrierung oder zusätzliche interne Anzeigenamen (verworfen
+wegen Security- und Scope-Anforderung).
+**Folge:** Phase 05 ist mit dem implementierten TOTP-/Passkey-/Recovery-Pfad und der lokalen
+TOTP-Browserverifikation abgeschlossen; Browser-WebAuthn-Hardwaretests sind als regelmäßige
+Produktions-/Kompatibilitätsprüfung außerhalb des statischen Abnahmeabschlusssatzes
+einzuordnen.
+
 ## Offene Entscheidungen
 
 Die Entscheidungen müssen vor der jeweils genannten Phase getroffen und hier protokolliert

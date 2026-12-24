@@ -1,0 +1,60 @@
+@page "/invite/{InvitationId:guid}"
+@rendermode InteractiveServer
+@inject NavigationManager Navigation
+@inject IUserAdministrationService UserAdministration
+
+<PageTitle>Konto aktivieren</PageTitle>
+<h1>Konto aktivieren</h1>
+
+@if (!string.IsNullOrWhiteSpace(StatusMessage))
+{
+    <div role="status">@StatusMessage</div>
+}
+
+<EditForm Model="@Model" OnValidSubmit="Activate" FormName="activate-invitation">
+    <DataAnnotationsValidator />
+    <ValidationSummary />
+    <div>
+        <label for="invite-token">Einladungstoken</label>
+        <InputText id="invite-token" @bind-Value="Model.Token" autocomplete="off" />
+    </div>
+    <div>
+        <label for="invite-password">Neues Passwort</label>
+        <InputText id="invite-password" @bind-Value="Model.Password" type="password" />
+    </div>
+    <button type="submit">Aktivierung fortsetzen</button>
+</EditForm>
+
+@code {
+    [Parameter]
+    public Guid InvitationId { get; set; }
+
+    private ActivationModel Model { get; } = new();
+    private string? StatusMessage { get; set; }
+
+    private async Task Activate()
+    {
+        var activated = await UserAdministration.ActivateInvitationAsync(
+            InvitationId,
+            Model.Token,
+            Model.Password,
+            CancellationToken.None);
+
+        if (!activated)
+        {
+            StatusMessage = "Die Einladung ist ungültig, abgelaufen oder wurde bereits verwendet.";
+            return;
+        }
+
+        Navigation.NavigateTo("/auth/mfa/setup-required", true);
+    }
+
+    private sealed class ActivationModel
+    {
+        [System.ComponentModel.DataAnnotations.Required]
+        public string Token { get; set; } = string.Empty;
+
+        [System.ComponentModel.DataAnnotations.Required]
+        public string Password { get; set; } = string.Empty;
+    }
+}

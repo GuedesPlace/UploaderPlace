@@ -70,4 +70,32 @@ public sealed class Invitation
             .Select(surveyId => new InvitationSurveySelection(Id, surveyId))
             .ToList();
     }
+
+    public bool IsActive(DateTimeOffset nowUtc)
+    {
+        return !Revoked &&
+               UsedAtUtc is null &&
+               ExpiresAtUtc > nowUtc.ToUniversalTime();
+    }
+
+    public void MarkUsed(DateTimeOffset usedAtUtc)
+    {
+        var nowUtc = usedAtUtc.ToUniversalTime();
+        if (!IsActive(nowUtc))
+        {
+            throw new InvalidOperationException("The invitation is no longer active.");
+        }
+
+        UsedAtUtc = nowUtc;
+    }
+
+    public void Revoke(DateTimeOffset revokedAtUtc)
+    {
+        if (Revoked)
+        {
+            return;
+        }
+
+        Revoked = true;
+    }
 }

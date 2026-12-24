@@ -10,4 +10,13 @@ public interface IInvitationRepository
         CancellationToken cancellationToken = default);
 
     void Add(Invitation invitation);
+
+    Task<Invitation?> FindByIdAsync(
+        Guid invitationId,
+        CancellationToken cancellationToken = default);
+
+    Task RevokeAsync(
+        Guid invitationId,
+        DateTimeOffset revokedAtUtc,
+        CancellationToken cancellationToken = default);
 }

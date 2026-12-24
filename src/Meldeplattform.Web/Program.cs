@@ -316,7 +316,7 @@ app.MapPost("/auth/passkey/attest", async (
 app.MapPost("/auth/mfa/verify", async (
     SignInManager<ApplicationUser> signInManager,
     ILoggerFactory loggerFactory,
-    MfaVerifyRequest request,
+    [Microsoft.AspNetCore.Mvc.FromForm] MfaVerifyRequest request,
     CancellationToken cancellationToken) =>
 {
     var logger = loggerFactory.CreateLogger("MfaVerifyEndpoint");
@@ -358,7 +358,7 @@ app.MapPost("/auth/mfa/verify", async (
 app.MapPost("/auth/mfa/recovery", async (
     SignInManager<ApplicationUser> signInManager,
     ILoggerFactory loggerFactory,
-    RecoveryVerifyRequest request,
+    [Microsoft.AspNetCore.Mvc.FromForm] RecoveryVerifyRequest request,
     CancellationToken cancellationToken) =>
 {
     var logger = loggerFactory.CreateLogger("MfaRecoveryEndpoint");

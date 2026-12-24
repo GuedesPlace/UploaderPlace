@@ -1,6 +1,6 @@
 @page "/auth/login"
-@rendermode InteractiveServer
 @inject IJSRuntime JS
+@inject IAccountSignInService SignIn
 
 <PageTitle>Anmelden</PageTitle>
 
@@ -17,8 +17,9 @@
     <div class="alert alert-danger" role="alert">@PasskeyError</div>
 }
 
-<form id="password-form" @formname="password-login" method="post" action="/auth/login">
+<form id="password-form" @formname="password-login" method="post">
     <AntiforgeryToken />
+    <input type="hidden" name="_handler" value="password-login" />
     <div>
         <label for="username">Benutzername</label>
         <input id="username" name="UserName" autocomplete="username webauthn" required />
@@ -27,13 +28,16 @@
         <label for="password">Passwort</label>
         <input id="password" name="Password" type="password" autocomplete="current-password" required />
     </div>
-    <button type="submit">Mit Passwort anmelden</button>
+    <button type="submit">
+        Mit Passwort anmelden
+    </button>
 </form>
 
 <hr />
 
-<form id="passkey-form" @formname="passkey-login" method="post" action="/auth/passkey/sign-in">
+<form id="passkey-form" @formname="passkey-login" method="post">
     <AntiforgeryToken />
+    <input type="hidden" name="_handler" value="passkey-login" />
     <div>
         <label for="passkey-username">Benutzername für den Passkey</label>
         <input id="passkey-username"
@@ -49,7 +53,78 @@
 @code {
     [SupplyParameterFromQuery]
     private string? Error { get; set; }
+
+    [SupplyParameterFromForm(FormName = "password-login")]
+    public string? UserName { get; set; }
+
+    [SupplyParameterFromForm(FormName = "password-login")]
+    public string? Password { get; set; }
+
+    [SupplyParameterFromForm(FormName = "passkey-login")]
+    public string? CredentialJson { get; set; }
+
+    [CascadingParameter]
+    private HttpContext? HttpContext { get; set; }
+
     private string? PasskeyError { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        var httpContext = HttpContext;
+        if (httpContext is null || !HttpMethods.IsPost(httpContext.Request.Method))
+        {
+            return;
+        }
+
+        var form = await httpContext.Request.ReadFormAsync(CancellationToken.None);
+        var handler = form["_handler"].ToString();
+        if (handler == "password-login")
+        {
+            var userName = form["UserName"].ToString();
+            var password = form["Password"].ToString();
+            var result = await SignIn.PasswordSignInAsync(
+                userName,
+                password,
+                CancellationToken.None);
+
+            if (result == AccountSignInResult.Succeeded)
+            {
+                httpContext.Response.Redirect("/");
+            }
+            else if (result == AccountSignInResult.RequiresTwoFactor)
+            {
+                httpContext.Response.Redirect("/auth/mfa");
+            }
+            else
+            {
+                httpContext.Response.Redirect(
+                    result == AccountSignInResult.LockedOut
+                        ? "/auth/login?error=locked"
+                        : "/auth/login?error=invalid");
+            }
+        }
+        else if (handler == "passkey-login")
+        {
+            var credentialJson = form["CredentialJson"].ToString();
+            if (string.IsNullOrWhiteSpace(credentialJson))
+            {
+                httpContext.Response.Redirect("/auth/login?error=invalid");
+                return;
+            }
+
+            var result = await SignIn.PasskeySignInAsync(
+                credentialJson,
+                CancellationToken.None);
+
+            httpContext.Response.Redirect(
+                result switch
+                {
+                    AccountSignInResult.Succeeded => "/",
+                    AccountSignInResult.LockedOut => "/auth/login?error=locked",
+                    _ => "/auth/login?error=invalid"
+                });
+        }
+    }
 
     private async Task SignInWithPasskey()
     {
@@ -62,4 +137,5 @@
             PasskeyError = exception.Message;
         }
     }
+
 }

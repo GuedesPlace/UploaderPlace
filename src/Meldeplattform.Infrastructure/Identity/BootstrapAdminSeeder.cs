@@ -51,6 +51,28 @@ public sealed class BootstrapAdminSeeder(
         var existingUser = await userManager.FindByNameAsync(userName);
         if (existingUser is not null)
         {
+            if (!existingUser.EmailConfirmed || !existingUser.IsActive)
+            {
+                existingUser.EmailConfirmed = true;
+                existingUser.IsActive = true;
+                var updateResult = await userManager.UpdateAsync(existingUser);
+                if (!updateResult.Succeeded)
+                {
+                    throw new InvalidOperationException(
+                        "The bootstrap admin could not be updated: " +
+                        string.Join("; ", updateResult.Errors.Select(error => error.Code)));
+                }
+            }
+
+            var resetToken = await userManager.GeneratePasswordResetTokenAsync(existingUser);
+            var passwordResult = await userManager.ResetPasswordAsync(existingUser, resetToken, password);
+            if (!passwordResult.Succeeded)
+            {
+                throw new InvalidOperationException(
+                    "The bootstrap admin password could not be reset: " +
+                    string.Join("; ", passwordResult.Errors.Select(error => error.Code)));
+            }
+
             if (!await userManager.IsInRoleAsync(
                     existingUser,
                     Meldeplattform.Application.Authorization.AuthorizationRoles.Admin))
