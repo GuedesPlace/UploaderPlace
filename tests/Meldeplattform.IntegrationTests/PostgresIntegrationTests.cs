@@ -261,6 +261,11 @@ public sealed class PostgresIntegrationTests
             return;
         }
 
+        await using (var migrationContext = _fixture.CreateContext())
+        {
+            await migrationContext.Database.MigrateAsync();
+        }
+
         var rootPath = Path.Combine(Path.GetTempPath(), $"meldeplattform-cleanup-{Guid.NewGuid():N}");
         Directory.CreateDirectory(rootPath);
         Directory.CreateDirectory(Path.Combine(rootPath, "temp"));
@@ -281,7 +286,6 @@ public sealed class PostgresIntegrationTests
             await using var provider = services.BuildServiceProvider();
             await using var scope = provider.CreateAsyncScope();
             var dbContext = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
-            await dbContext.Database.MigrateAsync();
             await dbContext.Database.ExecuteSqlRawAsync(
                 "TRUNCATE TABLE uploaded_files, results, invitation_survey_selections, invitation_group_selections, invitations, survey_participants, surveys, reporter_group_memberships, reporter_groups, audit_events, reports");
 
@@ -355,6 +359,11 @@ public sealed class PostgresIntegrationTests
             return;
         }
 
+        await using (var migrationContext = _fixture.CreateContext())
+        {
+            await migrationContext.Database.MigrateAsync();
+        }
+
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
@@ -364,7 +373,6 @@ public sealed class PostgresIntegrationTests
         await using var provider = services.BuildServiceProvider();
         await using var scope = provider.CreateAsyncScope();
         var dbContext = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
-        await dbContext.Database.MigrateAsync();
         await dbContext.Database.ExecuteSqlRawAsync(
             "TRUNCATE TABLE uploaded_files, results, invitation_survey_selections, invitation_group_selections, invitations, survey_participants, surveys, reporter_group_memberships, reporter_groups, audit_events, reports");
 
@@ -400,6 +408,11 @@ public sealed class PostgresIntegrationTests
             return;
         }
 
+        await using (var migrationContext = _fixture.CreateContext())
+        {
+            await migrationContext.Database.MigrateAsync();
+        }
+
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
@@ -409,7 +422,6 @@ public sealed class PostgresIntegrationTests
         await using var provider = services.BuildServiceProvider();
         await using var scope = provider.CreateAsyncScope();
         var dbContext = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
-        await dbContext.Database.MigrateAsync();
         await dbContext.Database.ExecuteSqlRawAsync(
             "TRUNCATE TABLE uploaded_files, results, invitation_survey_selections, invitation_group_selections, invitations, survey_participants, surveys, reporter_group_memberships, reporter_groups, audit_events, reports");
 
