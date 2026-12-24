@@ -16,8 +16,16 @@ using Microsoft.AspNetCore.RateLimiting;
 using System.Data;
 using Meldeplattform.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Meldeplattform.Application.Files;
+using Meldeplattform.Infrastructure.Files;
+using Microsoft.AspNetCore.Authorization;
+using Meldeplattform.Domain;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.WebHost.ConfigureKestrel(options =>
+{
+    options.Limits.MaxRequestBodySize = 105 * 1024 * 1024;
+});
 const string MfaRateLimitPolicy = "mfa-verification";
 const string PasskeyRateLimitPolicy = "passkey-options";
 var maxPasskeysPerUser = builder.Configuration.GetValue<int?>("Meldeplattform:Passkey:MaxPerUser") ?? 5;
@@ -49,6 +57,10 @@ if (string.IsNullOrWhiteSpace(postgresConnection))
 }
 
 builder.Services.AddInfrastructure(postgresConnection);
+builder.Services.Configure<LocalFileStorageOptions>(
+    builder.Configuration.GetSection(LocalFileStorageOptions.SectionName));
+builder.Services.Configure<ClamAvScannerOptions>(
+    builder.Configuration.GetSection(ClamAvScannerOptions.SectionName));
 
 var passkeyServerDomain = builder.Configuration["Meldeplattform:Passkey:ServerDomain"];
 builder.Services.Configure<IdentityPasskeyOptions>(options =>
@@ -397,6 +409,119 @@ app.MapPost("/auth/mfa/recovery", async (
             : Results.Redirect("/auth/mfa?error=recovery");
 }).RequireRateLimiting(MfaRateLimitPolicy)
   .WithMetadata(new ValidateAntiForgeryTokenAttribute());
+
+app.MapPost("/reports/upload", async (
+    HttpContext httpContext,
+    HttpRequest request,
+    UserManager<ApplicationUser> userManager,
+    IReportUploadService uploadService,
+    CancellationToken cancellationToken) =>
+{
+    var user = await userManager.GetUserAsync(httpContext.User);
+    if (user is null)
+    {
+        return Results.Redirect("/auth/login");
+    }
+    if (!request.HasFormContentType)
+    {
+        return Results.BadRequest(new { error = "multipart_required" });
+    }
+
+    var form = await request.ReadFormAsync(cancellationToken);
+    if (!Guid.TryParse(form["surveyId"], out var surveyId))
+    {
+        return Results.BadRequest(new { error = "survey_required" });
+    }
+
+    var uploadFiles = new List<ReportUploadFile>();
+    foreach (var file in form.Files)
+    {
+        uploadFiles.Add(new ReportUploadFile(
+            file.FileName,
+            file.ContentType,
+            file.Length,
+            file.OpenReadStream()));
+    }
+
+    var result = await uploadService.UploadAsync(
+        user.Id,
+        surveyId,
+        form["description"].ToString(),
+        uploadFiles,
+        cancellationToken);
+
+    foreach (var uploadFile in uploadFiles)
+    {
+        await uploadFile.Content.DisposeAsync();
+    }
+
+    if (!result.Succeeded)
+    {
+        return Results.Redirect($"/reports?error={Uri.EscapeDataString(result.Error ?? "upload_failed")}");
+    }
+
+    return Results.Redirect($"/reports/{result.ReportId}");
+}).RequireAuthorization(AuthorizationPolicies.ReporterOnly)
+  .WithMetadata(new RequestSizeLimitAttribute(
+      105 * 1024 * 1024),
+      new ValidateAntiForgeryTokenAttribute());
+
+app.MapGet("/files/{fileId:guid}", async (
+    Guid fileId,
+    HttpContext httpContext,
+    ApplicationDbContext dbContext,
+    IAuthorizationService authorization,
+    IFileStorage fileStorage,
+    CancellationToken cancellationToken) =>
+{
+    var file = await dbContext.UploadedFiles
+        .Include(item => item.Report)
+        .SingleOrDefaultAsync(item => item.Id == fileId, cancellationToken);
+    if (file is null || file.Report is null)
+    {
+        return Results.NotFound();
+    }
+
+    var authorizationResult = await authorization.AuthorizeAsync(
+        httpContext.User,
+        file,
+        new UploadedFileOwnerRequirement());
+    if (!authorizationResult.Succeeded)
+    {
+        return Results.NotFound();
+    }
+
+    if (file.StorageStatus != FileStorageStatus.Stored)
+    {
+        return Results.NotFound();
+    }
+
+    var report = file.Report;
+    var now = DateTimeOffset.UtcNow;
+    if (RetentionPolicy.IsExpired(report.ExpiresAtUtc, now) ||
+        report.Status == ReportStatus.Expired)
+    {
+        return Results.NotFound();
+    }
+
+    var stream = await fileStorage.OpenActiveAsync(file.StorageKey, cancellationToken);
+    if (stream is null)
+    {
+        return Results.NotFound();
+    }
+
+    httpContext.Response.Headers.CacheControl = "no-store";
+    httpContext.Response.Headers.Pragma = "no-cache";
+    httpContext.Response.Headers.XContentTypeOptions = "nosniff";
+    httpContext.Response.Headers.Append("Content-Security-Policy", "default-src 'none'");
+
+    var safeName = Path.GetFileName(file.OriginalName);
+    return Results.Stream(
+        stream,
+        file.ValidatedMediaType ?? "application/octet-stream",
+        safeName,
+        enableRangeProcessing: false);
+}).RequireAuthorization(AuthorizationPolicies.AdminOrReporter);
 
 app.Run();
 

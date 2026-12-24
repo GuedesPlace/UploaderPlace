@@ -4,11 +4,18 @@ using Meldeplattform.Infrastructure.Identity;
 using Meldeplattform.Infrastructure.Persistence;
 using Meldeplattform.Application.Identity;
 using System.Security.Cryptography;
+using System.Security.Claims;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
 using Npgsql;
+using Meldeplattform.Application.Authorization;
+using Meldeplattform.Infrastructure.Files;
+using Meldeplattform.Application.Files;
 
 namespace Meldeplattform.IntegrationTests;
 
@@ -177,6 +184,275 @@ public sealed class PostgresIntegrationTests
             dbContext.Reports.Add(new Report(survey.Id, memberId, "Duplicate", now));
             await dbContext.SaveChangesAsync();
         });
+    }
+
+    [Fact]
+    public async Task UploadedFileAuthorization_AllowsOwnerAndAdmin_BlocksForeignAccess()
+    {
+        if (!_fixture.IsAvailable)
+        {
+            return;
+        }
+
+        await using var dbContext = _fixture.CreateContext();
+        await dbContext.Database.MigrateAsync();
+        await dbContext.Database.ExecuteSqlRawAsync(
+            "TRUNCATE TABLE uploaded_files, results, invitation_survey_selections, invitation_group_selections, invitations, survey_participants, surveys, reporter_group_memberships, reporter_groups, audit_events, reports");
+
+        var now = DateTimeOffset.UtcNow;
+        var ownerId = Guid.NewGuid();
+        var foreignId = Guid.NewGuid();
+        var adminId = Guid.NewGuid();
+
+        var group = new ReporterGroup("Upload Group", null, now);
+        dbContext.ReporterGroups.Add(group);
+        dbContext.ReporterGroupMemberships.Add(new ReporterGroupMembership(group.Id, ownerId, now));
+        var survey = new Survey(group.Id, ownerId, "Upload Survey", null, now, [ownerId]);
+        dbContext.Surveys.Add(survey);
+
+        var report = new Report(survey.Id, ownerId, "File report", now);
+        report.MarkUploaded(now);
+        dbContext.Reports.Add(report);
+
+        var uploadedFile = new UploadedFile(
+            report.Id,
+            "evidence.pdf",
+            Guid.NewGuid().ToString("N"),
+            1024,
+            "application/pdf",
+            now);
+        uploadedFile.MarkQuarantined();
+        uploadedFile.MarkStored("application/pdf", new string('a', 64), now);
+        dbContext.UploadedFiles.Add(uploadedFile);
+
+        await dbContext.SaveChangesAsync();
+
+        var handler = new UploadedFileOwnerAuthorizationHandler(
+            new AuthorizationPrincipalVerifier(),
+            dbContext);
+        var requirement = new UploadedFileOwnerRequirement();
+
+        var ownerContext = new AuthorizationHandlerContext(
+            [requirement],
+            CreateAuthorizedPrincipal(ownerId, AuthorizationRoles.Reporter),
+            uploadedFile);
+        await handler.HandleAsync(ownerContext);
+        Assert.True(ownerContext.HasSucceeded);
+
+        var foreignContext = new AuthorizationHandlerContext(
+            [requirement],
+            CreateAuthorizedPrincipal(foreignId, AuthorizationRoles.Reporter),
+            uploadedFile);
+        await handler.HandleAsync(foreignContext);
+        Assert.False(foreignContext.HasSucceeded);
+
+        var adminContext = new AuthorizationHandlerContext(
+            [requirement],
+            CreateAuthorizedPrincipal(adminId, AuthorizationRoles.Admin),
+            uploadedFile);
+        await handler.HandleAsync(adminContext);
+        Assert.True(adminContext.HasSucceeded);
+    }
+
+    [Fact]
+    public async Task QuarantineCleanup_DeletesOnlyEligibleArtifacts_AndKeepsStoredFiles()
+    {
+        if (!_fixture.IsAvailable)
+        {
+            return;
+        }
+
+        await using (var migrationContext = _fixture.CreateContext())
+        {
+            await migrationContext.Database.MigrateAsync();
+        }
+
+        var rootPath = Path.Combine(Path.GetTempPath(), $"meldeplattform-cleanup-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(rootPath);
+        Directory.CreateDirectory(Path.Combine(rootPath, "temp"));
+        Directory.CreateDirectory(Path.Combine(rootPath, "quarantine"));
+        Directory.CreateDirectory(Path.Combine(rootPath, "active"));
+
+        try
+        {
+            var services = new ServiceCollection();
+            services.AddLogging();
+            services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
+            services.AddInfrastructure(_fixture.ConnectionString!);
+            services.AddSingleton<IOptions<LocalFileStorageOptions>>(
+                Options.Create(new LocalFileStorageOptions
+                {
+                    RootPath = rootPath
+                }));
+            await using var provider = services.BuildServiceProvider();
+            await using var scope = provider.CreateAsyncScope();
+            var dbContext = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            await dbContext.Database.ExecuteSqlRawAsync(
+                "TRUNCATE TABLE uploaded_files, results, invitation_survey_selections, invitation_group_selections, invitations, survey_participants, surveys, reporter_group_memberships, reporter_groups, audit_events, reports");
+
+            var now = DateTimeOffset.UtcNow;
+            var old = now.AddHours(-25);
+            var ownerId = Guid.NewGuid();
+            var group = new ReporterGroup("Cleanup Group", null, now);
+            dbContext.ReporterGroups.Add(group);
+            dbContext.ReporterGroupMemberships.Add(new ReporterGroupMembership(group.Id, ownerId, now));
+            var survey = new Survey(group.Id, ownerId, "Cleanup Survey", null, now, [ownerId]);
+            dbContext.Surveys.Add(survey);
+            var report = new Report(survey.Id, ownerId, "Cleanup report", now);
+            report.MarkUploaded(now);
+            dbContext.Reports.Add(report);
+
+            var quarantinedKey = Guid.NewGuid().ToString("N");
+            var pendingDeleteKey = Guid.NewGuid().ToString("N");
+            var storedKey = Guid.NewGuid().ToString("N");
+            var orphanKey = Guid.NewGuid().ToString("N");
+
+            var quarantinedFile = new UploadedFile(report.Id, "stale.pdf", quarantinedKey, 100, "application/pdf", old);
+            quarantinedFile.MarkQuarantined();
+            dbContext.UploadedFiles.Add(quarantinedFile);
+
+            var pendingDeleteFile = new UploadedFile(report.Id, "pending.pdf", pendingDeleteKey, 100, "application/pdf", old);
+            pendingDeleteFile.MarkQuarantined();
+            pendingDeleteFile.MarkPendingDelete(old);
+            dbContext.UploadedFiles.Add(pendingDeleteFile);
+
+            var storedFile = new UploadedFile(report.Id, "stored.pdf", storedKey, 100, "application/pdf", old);
+            storedFile.MarkQuarantined();
+            storedFile.MarkStored("application/pdf", new string('b', 64), old);
+            dbContext.UploadedFiles.Add(storedFile);
+            await dbContext.SaveChangesAsync();
+
+            CreateBinaryFile(rootPath, "quarantine", quarantinedKey, old.UtcDateTime);
+            CreateBinaryFile(rootPath, "active", pendingDeleteKey, old.UtcDateTime);
+            CreateBinaryFile(rootPath, "active", storedKey);
+            CreateBinaryFile(rootPath, "quarantine", orphanKey, old.UtcDateTime);
+
+            var cleanup = scope.ServiceProvider.GetServices<IHostedService>()
+                .OfType<QuarantineCleanupService>()
+                .Single();
+            await cleanup.RunCleanupOnceAsync();
+
+            await dbContext.Entry(quarantinedFile).ReloadAsync();
+            await dbContext.Entry(pendingDeleteFile).ReloadAsync();
+            await dbContext.Entry(storedFile).ReloadAsync();
+
+            Assert.Equal(FileStorageStatus.Deleted, quarantinedFile.StorageStatus);
+            Assert.Equal(FileStorageStatus.Deleted, pendingDeleteFile.StorageStatus);
+            Assert.Equal(FileStorageStatus.Stored, storedFile.StorageStatus);
+
+            Assert.False(File.Exists(Path.Combine(rootPath, "quarantine", quarantinedKey + ".bin")));
+            Assert.False(File.Exists(Path.Combine(rootPath, "active", pendingDeleteKey + ".bin")));
+            Assert.True(File.Exists(Path.Combine(rootPath, "active", storedKey + ".bin")));
+            Assert.False(File.Exists(Path.Combine(rootPath, "quarantine", orphanKey + ".bin")));
+        }
+        finally
+        {
+            if (Directory.Exists(rootPath))
+            {
+                Directory.Delete(rootPath, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task QuarantineCleanup_LeavesStatusUnchanged_WhenDeletionFails()
+    {
+        if (!_fixture.IsAvailable)
+        {
+            return;
+        }
+
+        await using (var migrationContext = _fixture.CreateContext())
+        {
+            await migrationContext.Database.MigrateAsync();
+        }
+
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
+        services.AddInfrastructure(_fixture.ConnectionString!);
+        services.AddSingleton<IFileStorage>(new FailingCleanupFileStorage());
+
+        await using var provider = services.BuildServiceProvider();
+        await using var scope = provider.CreateAsyncScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        await dbContext.Database.ExecuteSqlRawAsync(
+            "TRUNCATE TABLE uploaded_files, results, invitation_survey_selections, invitation_group_selections, invitations, survey_participants, surveys, reporter_group_memberships, reporter_groups, audit_events, reports");
+
+        var now = DateTimeOffset.UtcNow;
+        var ownerId = Guid.NewGuid();
+        var group = new ReporterGroup("Cleanup Group", null, now);
+        dbContext.ReporterGroups.Add(group);
+        dbContext.ReporterGroupMemberships.Add(new ReporterGroupMembership(group.Id, ownerId, now));
+        var survey = new Survey(group.Id, ownerId, "Cleanup Survey", null, now, [ownerId]);
+        dbContext.Surveys.Add(survey);
+        var report = new Report(survey.Id, ownerId, "Cleanup report", now);
+        report.MarkUploaded(now);
+        dbContext.Reports.Add(report);
+
+        var key = Guid.NewGuid().ToString("N");
+        var staleFile = new UploadedFile(report.Id, "stale.pdf", key, 100, "application/pdf", now.AddHours(-25));
+        staleFile.MarkQuarantined();
+        dbContext.UploadedFiles.Add(staleFile);
+        await dbContext.SaveChangesAsync();
+
+        var cleanup = scope.ServiceProvider.GetServices<IHostedService>()
+            .OfType<QuarantineCleanupService>()
+            .Single();
+        await cleanup.RunCleanupOnceAsync();
+        await dbContext.Entry(staleFile).ReloadAsync();
+
+        Assert.Equal(FileStorageStatus.Quarantined, staleFile.StorageStatus);
+    }
+
+    [Fact]
+    public async Task QuarantineCleanup_PropagatesCancellation()
+    {
+        if (!_fixture.IsAvailable)
+        {
+            return;
+        }
+
+        await using (var migrationContext = _fixture.CreateContext())
+        {
+            await migrationContext.Database.MigrateAsync();
+        }
+
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
+        services.AddInfrastructure(_fixture.ConnectionString!);
+        services.AddSingleton<IFileStorage>(new CancelingCleanupFileStorage());
+
+        await using var provider = services.BuildServiceProvider();
+        await using var scope = provider.CreateAsyncScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        await dbContext.Database.ExecuteSqlRawAsync(
+            "TRUNCATE TABLE uploaded_files, results, invitation_survey_selections, invitation_group_selections, invitations, survey_participants, surveys, reporter_group_memberships, reporter_groups, audit_events, reports");
+
+        var now = DateTimeOffset.UtcNow;
+        var ownerId = Guid.NewGuid();
+        var group = new ReporterGroup("Cleanup Group", null, now);
+        dbContext.ReporterGroups.Add(group);
+        dbContext.ReporterGroupMemberships.Add(new ReporterGroupMembership(group.Id, ownerId, now));
+        var survey = new Survey(group.Id, ownerId, "Cleanup Survey", null, now, [ownerId]);
+        dbContext.Surveys.Add(survey);
+        var report = new Report(survey.Id, ownerId, "Cleanup report", now);
+        report.MarkUploaded(now);
+        dbContext.Reports.Add(report);
+
+        var key = Guid.NewGuid().ToString("N");
+        var staleFile = new UploadedFile(report.Id, "stale.pdf", key, 100, "application/pdf", now.AddHours(-25));
+        staleFile.MarkQuarantined();
+        dbContext.UploadedFiles.Add(staleFile);
+        await dbContext.SaveChangesAsync();
+
+        var cleanup = scope.ServiceProvider.GetServices<IHostedService>()
+            .OfType<QuarantineCleanupService>()
+            .Single();
+        await Assert.ThrowsAsync<OperationCanceledException>(() => cleanup.RunCleanupOnceAsync(new CancellationToken(canceled: true)));
+        await dbContext.Entry(staleFile).ReloadAsync();
+        Assert.Equal(FileStorageStatus.Quarantined, staleFile.StorageStatus);
     }
 
     [Fact]
@@ -472,6 +748,114 @@ public sealed class PostgresIntegrationTests
         var profile = profiles.Single(item => item.Id == target.Id);
         Assert.Equal("Ausstehend", profile.InvitationStatus);
         Assert.Equal(replacement.InvitationId, profile.InvitationId);
+    }
+
+    private static ClaimsPrincipal CreateAuthorizedPrincipal(Guid userId, string role)
+    {
+        var claims = new[]
+        {
+            new Claim(ClaimTypes.NameIdentifier, userId.ToString()),
+            new Claim(ClaimTypes.Name, $"user-{userId:N}"),
+            new Claim(ClaimTypes.Role, role),
+            new Claim("active_account", "true"),
+            new Claim("mfa_configured", "true")
+        };
+        var identity = new ClaimsIdentity(claims, "test-auth");
+        return new ClaimsPrincipal(identity);
+    }
+
+    private static void CreateBinaryFile(
+        string rootPath,
+        string folder,
+        string storageKey,
+        DateTime? lastWriteTimeUtc = null)
+    {
+        var path = Path.Combine(rootPath, folder, storageKey + ".bin");
+        File.WriteAllBytes(path, [1, 2, 3, 4]);
+        if (lastWriteTimeUtc is not null)
+        {
+            File.SetLastWriteTimeUtc(path, DateTime.SpecifyKind(lastWriteTimeUtc.Value, DateTimeKind.Utc));
+        }
+    }
+
+    private sealed class FailingCleanupFileStorage : IFileStorage
+    {
+        public Task<QuarantinedFile> WriteToQuarantineAsync(
+            Stream content,
+            string storageKey,
+            CancellationToken cancellationToken = default)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task MoveToActiveAsync(string storageKey, CancellationToken cancellationToken = default)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task DeleteAsync(string storageKey, CancellationToken cancellationToken = default)
+        {
+            throw new IOException("Simulated failure.");
+        }
+
+        public Task DeleteQuarantineArtifactsAsync(string storageKey, CancellationToken cancellationToken = default)
+        {
+            throw new IOException("Simulated failure.");
+        }
+
+        public Task<Stream?> OpenActiveAsync(string storageKey, CancellationToken cancellationToken = default)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task<IReadOnlyList<string>> ListExpiredQuarantineKeysAsync(
+            DateTimeOffset olderThanUtc,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult<IReadOnlyList<string>>([]);
+        }
+    }
+
+    private sealed class CancelingCleanupFileStorage : IFileStorage
+    {
+        public Task<QuarantinedFile> WriteToQuarantineAsync(
+            Stream content,
+            string storageKey,
+            CancellationToken cancellationToken = default)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task MoveToActiveAsync(string storageKey, CancellationToken cancellationToken = default)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task DeleteAsync(string storageKey, CancellationToken cancellationToken = default)
+        {
+            return Task.FromCanceled(cancellationToken.IsCancellationRequested
+                ? cancellationToken
+                : new CancellationToken(canceled: true));
+        }
+
+        public Task DeleteQuarantineArtifactsAsync(string storageKey, CancellationToken cancellationToken = default)
+        {
+            return Task.FromCanceled(cancellationToken.IsCancellationRequested
+                ? cancellationToken
+                : new CancellationToken(canceled: true));
+        }
+
+        public Task<Stream?> OpenActiveAsync(string storageKey, CancellationToken cancellationToken = default)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task<IReadOnlyList<string>> ListExpiredQuarantineKeysAsync(
+            DateTimeOffset olderThanUtc,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult<IReadOnlyList<string>>([]);
+        }
     }
 }
 

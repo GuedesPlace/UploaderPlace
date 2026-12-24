@@ -226,19 +226,35 @@ TOTP-Browserverifikation abgeschlossen; Browser-WebAuthn-Hardwaretests sind als 
 Produktions-/Kompatibilitätsprüfung außerhalb des statischen Abnahmeabschlusssatzes
 einzuordnen.
 
+## ADR-020 – Mehrdatei-Upload und ClamAV-Quarantäne
+
+**Entschieden:** Phase 07 erlaubt mehrere Dateien je Meldung. Erlaubt sind PDF, JPG/JPEG,
+PNG, DOCX und XLSX. Jede Datei ist auf 25 MB, die Gesamtsumme je Meldung auf 100 MB
+begrenzt.
+**Entschieden:** ClamAV ist der verbindliche Scanner. Jede Signaturaktualisierung,
+Scanner-Ausnahme, Zeitüberschreitung oder nicht eindeutige Befundlage wird fail closed
+behandelt; ein Upload wird erst nach erfolgreichem Scan aktiviert.
+**Entschieden:** Fehlgeschlagene oder abgelaufene Quarantänedateien werden nach 24 Stunden
+idempotent aus temporärem und Quarantänespeicher entfernt.
+**Begründung:** Die Kombination deckt die geforderten Büro-/Bildformate ab, begrenzt
+Speicher- und Request-Risiko und verhindert, dass ein Scanner-Ausfall Malware aktivieren lässt.
+**Alternative:** Einzeldatei-Upload (verworfen zugunsten mehrerer Anhänge) und
+Scanner-Ausnahme als best-effort (verworfen wegen Fail-closed-Sicherheit).
+**Folge:** Typprüfung nutzt Allowlist plus Datei-Signatur. ZIP-basierte DOCX/XLSX werden auf
+Grenzen und erwartete Archivstruktur geprüft. Quarantäne und temporäre Dateien werden niemals
+über den Webroot oder Benutzerpfade adressiert.
+
 ## Offene Entscheidungen
 
 Die Entscheidungen müssen vor der jeweils genannten Phase getroffen und hier protokolliert
 werden:
 
 1. Debian Stable vs. Ubuntu LTS, Zielrelease/Architektur (vor 12).
-2. Exakte Produktions-Uploadtypen, Einzel-/Mehrdatei und Maximalgröße (vor 07).
-3. Virusscanner sowie Verhalten bei Signatur-Update-/Scan-Ausfall (vor 07).
-4. At-rest-Dateiverschlüsselung via FS/Volume und Schlüsselverwaltung (vor 12/14).
-5. Lockout-Grenzen und Audit-Aufbewahrung vervollständigen (vor 10).
-6. Resultatformat und ggf. gesetzliche Aufbewahrung abseits Rohdaten (vor 08).
-7. Backup-RPO/RTO, Retention-Dauer, Offsite und Vier-Augen-Verfahren (vor 14).
-8. Produktions-PostgreSQL-/Nginx-/Runtime-Minorversion und Fluent-UI-Neuprüfung (vor 12).
-9. Monitoring-Integration: journald-basiert ausreichend oder externer Collector? (vor 16)
-10. Ob Dateidownloads mit eng begrenzten kurzlebigen Zugriffstoken gestreamt werden, falls
+2. At-rest-Dateiverschlüsselung via FS/Volume und Schlüsselverwaltung (vor 12/14).
+3. Lockout-Grenzen und Audit-Aufbewahrung vervollständigen (vor 10).
+4. Resultatformat und ggf. gesetzliche Aufbewahrung abseits Rohdaten (vor 08).
+5. Backup-RPO/RTO, Retention-Dauer, Offsite und Vier-Augen-Verfahren (vor 14).
+6. Produktions-PostgreSQL-/Nginx-/Runtime-Minorversion und Fluent-UI-Neuprüfung (vor 12).
+7. Monitoring-Integration: journald-basiert ausreichend oder externer Collector? (vor 16)
+8. Ob Dateidownloads mit eng begrenzten kurzlebigen Zugriffstoken gestreamt werden, falls
     Blazor kein direkter Stream passt; serverseitiger Kontrollpfad bleibt Pflicht (vor 11).

@@ -32,13 +32,8 @@ public sealed class Report
 
     public void MarkUploaded(DateTimeOffset uploadedAtUtc)
     {
-        if (Status != ReportStatus.Created)
-        {
-            throw new InvalidOperationException("Retention is established only for the first successful upload.");
-        }
-
         var uploadedUtc = uploadedAtUtc.ToUniversalTime();
-        ExpiresAtUtc = RetentionPolicy.CalculateExpiresAtUtc(uploadedUtc);
+        ExpiresAtUtc ??= RetentionPolicy.CalculateExpiresAtUtc(uploadedUtc);
         Status = ReportStatus.Uploaded;
         UpdatedAtUtc = uploadedUtc;
     }
