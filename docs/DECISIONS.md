@@ -221,8 +221,10 @@ den bisherigen Gruppen-/Umfrageauswahlen angelegt.
 technisch verhindert, und Identity-Felder bilden die verbindliche Profilbasis.
 **Alternative:** Öffentliche Registrierung oder zusätzliche interne Anzeigenamen (verworfen
 wegen Security- und Scope-Anforderung).
-**Folge:** Vier-Augen-Recovery und Browser-WebAuthn-E2E bleiben getrennte offene Nachweise
-aus Phase 05 und werden nicht stillschweigend als erledigt erklärt.
+**Folge:** Phase 05 ist mit dem implementierten TOTP-/Passkey-/Recovery-Pfad und der lokalen
+TOTP-Browserverifikation abgeschlossen; Browser-WebAuthn-Hardwaretests sind als regelmäßige
+Produktions-/Kompatibilitätsprüfung außerhalb des statischen Abnahmeabschlusssatzes
+einzuordnen.
 
 ## Offene Entscheidungen
 

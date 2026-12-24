@@ -19,6 +19,12 @@
         <a href="@InvitationUrl">Einladung jetzt annehmen</a>
     </p>
 }
+@if (!string.IsNullOrWhiteSpace(InvitationToken))
+{
+    <p>
+        Einmaliger Einladungscode: <code>@InvitationToken</code>
+    </p>
+}
 
 <h2>Benutzer einladen</h2>
 <EditForm Model="@InvitationModel" OnValidSubmit="CreateInvitation" FormName="invite-user">
@@ -124,6 +130,7 @@ else
     private IReadOnlyCollection<ReporterGroup> ActiveGroups { get; set; } = [];
     private string? StatusMessage { get; set; }
     private string? InvitationUrl { get; set; }
+    private string? InvitationToken { get; set; }
     private ResetInputModel ResetModel { get; } = new();
 
     protected override async Task OnInitializedAsync()
@@ -167,10 +174,11 @@ else
                 null,
                 CancellationToken.None);
             var invitationUrl = Navigation.ToAbsoluteUri(
-                $"/invite/{result.InvitationId}?Token={Uri.EscapeDataString(result.Token)}");
+                $"/invite/{result.InvitationId}");
             InvitationUrl = invitationUrl.AbsoluteUri;
+            InvitationToken = result.Token;
             StatusMessage =
-                "Einladung erstellt. Öffnen Sie den Aktivierungslink über einen sicheren Kanal.";
+                "Einladung erstellt. Übergeben Sie den Link und den Einmalcode über einen sicheren Kanal.";
             InvitationModel.UserName = string.Empty;
             InvitationModel.Email = string.Empty;
             InvitationModel.PhoneNumber = null;
@@ -221,10 +229,11 @@ else
         }
 
         var invitationUrl = Navigation.ToAbsoluteUri(
-            $"/invite/{result.InvitationId}?Token={Uri.EscapeDataString(result.Token)}");
+            $"/invite/{result.InvitationId}");
         InvitationUrl = invitationUrl.AbsoluteUri;
+        InvitationToken = result.Token;
         StatusMessage =
-            "Einladung wurde erneuert. Der Aktivierungslink ist für 24 Stunden gültig.";
+            "Einladung wurde erneuert. Link und Einmalcode sind für 24 Stunden gültig.";
         await RefreshAsync();
     }
 

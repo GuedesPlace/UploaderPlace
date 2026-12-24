@@ -94,11 +94,14 @@ public sealed class WebSmokeTests : IClassFixture<IdentityWebApplicationFactory>
 
         using var activateResponse = await client.GetAsync(
             $"/invite/{Guid.NewGuid()}");
+        var activateHtml = await activateResponse.Content.ReadAsStringAsync();
         using var registerResponse = await client.GetAsync("/auth/register");
         using var inviteResponse = await client.GetAsync("/admin/users");
         var inviteHtml = await inviteResponse.Content.ReadAsStringAsync();
 
         Assert.True(activateResponse.IsSuccessStatusCode);
+        Assert.Contains("id=\"invite-token\"", activateHtml);
+        Assert.DoesNotContain("?Token=", activateHtml);
         Assert.Equal(System.Net.HttpStatusCode.NotFound, registerResponse.StatusCode);
         Assert.DoesNotContain("Benutzer einladen", inviteHtml);
     }

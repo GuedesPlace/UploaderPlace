@@ -29,16 +29,8 @@
     [Parameter]
     public Guid InvitationId { get; set; }
 
-    [SupplyParameterFromQuery]
-    private string? Token { get; set; }
-
     private ActivationModel Model { get; } = new();
     private string? StatusMessage { get; set; }
-
-    protected override void OnInitialized()
-    {
-        Model.Token = Token ?? string.Empty;
-    }
 
     private async Task Activate()
     {
