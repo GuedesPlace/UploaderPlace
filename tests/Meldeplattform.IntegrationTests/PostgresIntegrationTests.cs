@@ -464,7 +464,9 @@ public sealed class PostgresIntegrationTests
         Assert.True(await dbContext.Invitations
             .AnyAsync(invitation =>
                 invitation.Id == replacement!.InvitationId &&
-                invitation.IsActive(DateTimeOffset.UtcNow)));
+                !invitation.Revoked &&
+                invitation.UsedAtUtc == null &&
+                invitation.ExpiresAtUtc > now));
 
         var profiles = await administration.ListUsersAsync(admin.Id);
         var profile = profiles.Single(item => item.Id == target.Id);
