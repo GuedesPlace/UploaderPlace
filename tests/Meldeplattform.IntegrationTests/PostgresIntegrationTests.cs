@@ -393,6 +393,50 @@ public sealed class PostgresIntegrationTests
     }
 
     [Fact]
+    public async Task QuarantineCleanup_PropagatesCancellation()
+    {
+        if (!_fixture.IsAvailable)
+        {
+            return;
+        }
+
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
+        services.AddInfrastructure(_fixture.ConnectionString!);
+        services.AddSingleton<IFileStorage>(new CancelingCleanupFileStorage());
+
+        await using var provider = services.BuildServiceProvider();
+        await using var scope = provider.CreateAsyncScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        await dbContext.Database.MigrateAsync();
+        await dbContext.Database.ExecuteSqlRawAsync(
+            "TRUNCATE TABLE uploaded_files, results, invitation_survey_selections, invitation_group_selections, invitations, survey_participants, surveys, reporter_group_memberships, reporter_groups, audit_events, reports");
+
+        var now = DateTimeOffset.UtcNow;
+        var ownerId = Guid.NewGuid();
+        var group = new ReporterGroup("Cleanup Group", null, now);
+        dbContext.ReporterGroups.Add(group);
+        dbContext.ReporterGroupMemberships.Add(new ReporterGroupMembership(group.Id, ownerId, now));
+        var survey = new Survey(group.Id, ownerId, "Cleanup Survey", null, now, [ownerId]);
+        dbContext.Surveys.Add(survey);
+        var report = new Report(survey.Id, ownerId, "Cleanup report", now);
+        report.MarkUploaded(now);
+        dbContext.Reports.Add(report);
+
+        var key = Guid.NewGuid().ToString("N");
+        var staleFile = new UploadedFile(report.Id, "stale.pdf", key, 100, "application/pdf", now.AddHours(-25));
+        staleFile.MarkQuarantined();
+        dbContext.UploadedFiles.Add(staleFile);
+        await dbContext.SaveChangesAsync();
+
+        var cleanup = scope.ServiceProvider.GetRequiredService<QuarantineCleanupService>();
+        await Assert.ThrowsAsync<OperationCanceledException>(() => cleanup.RunCleanupOnceAsync(new CancellationToken(canceled: true)));
+        await dbContext.Entry(staleFile).ReloadAsync();
+        Assert.Equal(FileStorageStatus.Quarantined, staleFile.StorageStatus);
+    }
+
+    [Fact]
     public async Task IdentitySchema_PersistsInactiveUsersAndPasskeyTable()
     {
         if (!_fixture.IsAvailable)
@@ -729,6 +773,48 @@ public sealed class PostgresIntegrationTests
         public Task DeleteQuarantineArtifactsAsync(string storageKey, CancellationToken cancellationToken = default)
         {
             throw new IOException("Simulated failure.");
+        }
+
+        public Task<Stream?> OpenActiveAsync(string storageKey, CancellationToken cancellationToken = default)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task<IReadOnlyList<string>> ListExpiredQuarantineKeysAsync(
+            DateTimeOffset olderThanUtc,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult<IReadOnlyList<string>>([]);
+        }
+    }
+
+    private sealed class CancelingCleanupFileStorage : IFileStorage
+    {
+        public Task<QuarantinedFile> WriteToQuarantineAsync(
+            Stream content,
+            string storageKey,
+            CancellationToken cancellationToken = default)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task MoveToActiveAsync(string storageKey, CancellationToken cancellationToken = default)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task DeleteAsync(string storageKey, CancellationToken cancellationToken = default)
+        {
+            return Task.FromCanceled(cancellationToken.IsCancellationRequested
+                ? cancellationToken
+                : new CancellationToken(canceled: true));
+        }
+
+        public Task DeleteQuarantineArtifactsAsync(string storageKey, CancellationToken cancellationToken = default)
+        {
+            return Task.FromCanceled(cancellationToken.IsCancellationRequested
+                ? cancellationToken
+                : new CancellationToken(canceled: true));
         }
 
         public Task<Stream?> OpenActiveAsync(string storageKey, CancellationToken cancellationToken = default)

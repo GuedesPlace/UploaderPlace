@@ -53,6 +53,10 @@ public sealed class QuarantineCleanupService(
                     }
                     file.MarkDeleted();
                 }
+                catch (OperationCanceledException)
+                {
+                    throw;
+                }
                 catch (Exception exception)
                 {
                     logger.LogWarning(
@@ -67,6 +71,10 @@ public sealed class QuarantineCleanupService(
                 try
                 {
                     await storage.DeleteQuarantineArtifactsAsync(key, cancellationToken);
+                }
+                catch (OperationCanceledException)
+                {
+                    throw;
                 }
                 catch (Exception exception)
                 {
