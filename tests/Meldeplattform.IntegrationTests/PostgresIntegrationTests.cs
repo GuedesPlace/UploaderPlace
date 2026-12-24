@@ -10,6 +10,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using Npgsql;
 using Meldeplattform.Application.Authorization;
@@ -326,7 +327,9 @@ public sealed class PostgresIntegrationTests
             CreateBinaryFile(rootPath, "active", storedKey);
             CreateBinaryFile(rootPath, "quarantine", orphanKey);
 
-            var cleanup = scope.ServiceProvider.GetRequiredService<QuarantineCleanupService>();
+            var cleanup = scope.ServiceProvider.GetServices<IHostedService>()
+                .OfType<QuarantineCleanupService>()
+                .Single();
             await cleanup.RunCleanupOnceAsync();
 
             await dbContext.Entry(quarantinedFile).ReloadAsync();
@@ -393,7 +396,9 @@ public sealed class PostgresIntegrationTests
         dbContext.UploadedFiles.Add(staleFile);
         await dbContext.SaveChangesAsync();
 
-        var cleanup = scope.ServiceProvider.GetRequiredService<QuarantineCleanupService>();
+        var cleanup = scope.ServiceProvider.GetServices<IHostedService>()
+            .OfType<QuarantineCleanupService>()
+            .Single();
         await cleanup.RunCleanupOnceAsync();
         await dbContext.Entry(staleFile).ReloadAsync();
 
@@ -442,7 +447,9 @@ public sealed class PostgresIntegrationTests
         dbContext.UploadedFiles.Add(staleFile);
         await dbContext.SaveChangesAsync();
 
-        var cleanup = scope.ServiceProvider.GetRequiredService<QuarantineCleanupService>();
+        var cleanup = scope.ServiceProvider.GetServices<IHostedService>()
+            .OfType<QuarantineCleanupService>()
+            .Single();
         await Assert.ThrowsAsync<OperationCanceledException>(() => cleanup.RunCleanupOnceAsync(new CancellationToken(canceled: true)));
         await dbContext.Entry(staleFile).ReloadAsync();
         Assert.Equal(FileStorageStatus.Quarantined, staleFile.StorageStatus);
