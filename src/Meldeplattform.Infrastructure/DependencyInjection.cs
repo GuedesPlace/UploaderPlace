@@ -8,6 +8,9 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.AspNetCore.Authorization;
+using Meldeplattform.Application.Files;
+using Meldeplattform.Infrastructure.Files;
+using Microsoft.Extensions.Hosting;
 
 namespace Meldeplattform.Infrastructure;
 
@@ -27,6 +30,10 @@ public static class DependencyInjection
         services.AddHttpContextAccessor();
         services.AddScoped<IReportRepository, ReportRepository>();
         services.AddScoped<IUploadedFileRepository, UploadedFileRepository>();
+        services.AddScoped<IReportUploadService, ReportUploadService>();
+        services.AddSingleton<IFileStorage, LocalFileStorage>();
+        services.AddSingleton<IMalwareScanner, ClamAvScanner>();
+        services.AddHostedService<QuarantineCleanupService>();
         services.AddScoped<IResultRepository, ResultRepository>();
         services.AddScoped<IInvitationRepository, InvitationRepository>();
         services.AddScoped<IAuditEventRepository, AuditEventRepository>();

@@ -1,0 +1,141 @@
+@page "/reports"
+@page "/reports/{ReportId:guid}"
+@attribute [Authorize(Policy = AuthorizationPolicies.AdminOrReporter)]
+@rendermode InteractiveServer
+@using Meldeplattform.Infrastructure.Identity
+@using Meldeplattform.Infrastructure.Persistence
+@using Meldeplattform.Domain
+@using Microsoft.AspNetCore.Identity
+@inject ApplicationDbContext DbContext
+@inject AuthenticationStateProvider AuthenticationStateProvider
+@inject UserManager<ApplicationUser> UserManager
+
+<PageTitle>Meldungen</PageTitle>
+<h1>Meldungen</h1>
+
+<AuthorizeView Roles="@AuthorizationRoles.Reporter">
+    <Authorized>
+        <h2>Neue Meldung hochladen</h2>
+        <form method="post" action="/reports/upload" enctype="multipart/form-data">
+            <AntiforgeryToken />
+            <div>
+                <label for="surveyId">Umfrage</label>
+                <select id="surveyId" name="surveyId" required>
+                    <option value="">Umfrage auswählen</option>
+                    @foreach (var survey in OpenSurveys)
+                    {
+                        <option value="@survey.Id">@survey.Title</option>
+                    }
+                </select>
+            </div>
+            <div>
+                <label for="description">Beschreibung</label>
+                <textarea id="description" name="description" maxlength="2000"></textarea>
+            </div>
+            <div>
+                <label for="files">Dateien (PDF, JPG, PNG, DOCX, XLSX; je 25 MB, gesamt 100 MB)</label>
+                <input id="files" name="files" type="file" multiple
+                       accept=".pdf,.jpg,.jpeg,.png,.docx,.xlsx" />
+            </div>
+            <button type="submit">Meldung und Dateien hochladen</button>
+        </form>
+    </Authorized>
+</AuthorizeView>
+
+<h2>Vorhandene Meldungen</h2>
+@if (ReportItems.Count == 0)
+{
+    <p>Keine Meldungen vorhanden.</p>
+}
+else
+{
+    <table>
+        <thead>
+            <tr>
+                <th>Meldung</th>
+                <th>Status</th>
+                <th>Ablauf</th>
+                <th>Dateien</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var report in ReportItems)
+            {
+                <tr>
+                    <td>@report.Description</td>
+                    <td>@report.Status</td>
+                    <td>@report.ExpiresAtUtc?.ToLocalTime().ToString("g")</td>
+                    <td>
+                        @foreach (var file in report.Files.Where(file => file.StorageStatus == FileStorageStatus.Stored))
+                        {
+                            <a href="/files/@file.Id">@file.OriginalName</a>
+                            <br />
+                        }
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    [Parameter]
+    public Guid? ReportId { get; set; }
+
+    private readonly List<Survey> OpenSurveys = new();
+    private readonly List<Report> ReportItems = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        var principal = (await AuthenticationStateProvider.GetAuthenticationStateAsync()).User;
+        var user = await UserManager.GetUserAsync(principal);
+        if (user is null)
+        {
+            return;
+        }
+
+        if (principal.IsInRole(AuthorizationRoles.Admin))
+        {
+            var reports = DbContext.Reports
+                .Include(report => report.Files)
+                .AsNoTracking();
+            foreach (var report in await reports.ToListAsync())
+            {
+                ReportItems.Add(report);
+            }
+            foreach (var survey in await DbContext.Surveys
+                         .AsNoTracking()
+                         .Where(item => item.Status == SurveyStatus.Open)
+                         .ToListAsync())
+            {
+                OpenSurveys.Add(survey);
+            }
+        }
+        else
+        {
+            foreach (var report in await DbContext.Reports
+                         .Include(item => item.Files)
+                         .AsNoTracking()
+                         .Where(item => item.OwnerUserId == user.Id)
+                         .ToListAsync())
+            {
+                ReportItems.Add(report);
+            }
+            foreach (var survey in await DbContext.Surveys
+                         .Include(item => item.Participants)
+                         .AsNoTracking()
+                         .Where(item =>
+                             item.Status == SurveyStatus.Open &&
+                             item.Participants.Any(participant => participant.UserId == user.Id))
+                         .ToListAsync())
+            {
+                OpenSurveys.Add(survey);
+            }
+        }
+
+        if (ReportId is not null)
+        {
+            ReportItems.RemoveAll(report => report.Id != ReportId);
+        }
+    }
+}
