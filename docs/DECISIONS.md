@@ -244,6 +244,23 @@ Scanner-Ausnahme als best-effort (verworfen wegen Fail-closed-Sicherheit).
 Grenzen und erwartete Archivstruktur geprüft. Quarantäne und temporäre Dateien werden niemals
 über den Webroot oder Benutzerpfade adressiert.
 
+## ADR-021 – Sichere Resultatinhalte und Zustandsworkflow
+
+**Entschieden:** Resultate enthalten ausschließlich einen Titel und unformatierten Textinhalt
+mit maximal 255 beziehungsweise 100.000 Zeichen. Rückzüge benötigen eine verpflichtende
+Begründung mit maximal 2.000 Zeichen. Die Zustandsfolge ist
+`Draft -> ReadyForPublication -> Published -> Withdrawn`; direkte oder rückläufige Übergänge
+sind nicht zulässig. Veröffentlichung ist nur für offene Umfragen möglich.
+**Begründung:** Das verhindert Rohdatenkopie, HTML-/Script-Verarbeitung und unkontrollierte
+Multi-Empfängerlogik. Plain-Text-Razor-Ausgabe wird automatisch HTML-encoded.
+**Alternative:** HTML/Markup oder Dateiupload als Resultatformat (verworfen wegen XSS- und
+Datenableitungsrisiko). Mehrere Empfängertabellen (verworfen wegen paralleler
+Berechtigungsquelle; Teilnahme bleibt der Umfrage-Snapshot).
+**Folge:** Entwürfe und bereite Resultate dürfen bearbeitet werden. Publizierte und zurückgezogene
+Resultate sind unveränderlich. Rückzugsbegründungen werden persistent gespeichert.
+Rückzug, Umfrageschließung und deaktivierte Konten machen
+Meldersicht sofort unwirksam.
+
 ## Offene Entscheidungen
 
 Die Entscheidungen müssen vor der jeweils genannten Phase getroffen und hier protokolliert

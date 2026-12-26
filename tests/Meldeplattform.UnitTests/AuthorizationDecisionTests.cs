@@ -94,6 +94,9 @@ public sealed class AuthorizationDecisionTests
         Assert.True(AuthorizationDecisions.CanViewPublishedResult(false, result, survey, participantId));
         Assert.False(AuthorizationDecisions.CanViewPublishedResult(false, result, survey, foreignId));
 
+        survey.Close(DateTimeOffset.UtcNow);
+        Assert.False(AuthorizationDecisions.CanViewPublishedResult(false, result, survey, participantId));
+
         var draftResult = new Result(
             survey.Id,
             Guid.NewGuid(),
