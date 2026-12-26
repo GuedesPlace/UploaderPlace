@@ -4,6 +4,7 @@ public sealed class Result
 {
     public const int MaxTitleLength = 255;
     public const int MaxContentLength = 100_000;
+    public const int MaxWithdrawReasonLength = 2_000;
 
     public Guid Id { get; private init; } = Guid.NewGuid();
     public Guid SurveyId { get; private init; }
@@ -16,6 +17,7 @@ public sealed class Result
     public DateTimeOffset? UpdatedAtUtc { get; private set; }
     public DateTimeOffset? PublishedAtUtc { get; private set; }
     public DateTimeOffset? WithdrawnAtUtc { get; private set; }
+    public string? WithdrawReason { get; private set; }
     public uint RowVersion { get; private set; }
     private Result()
     {
@@ -71,15 +73,24 @@ public sealed class Result
         Status = ResultStatus.Published;
     }
 
-    public void Withdraw(DateTimeOffset withdrawnAtUtc)
+    public void Withdraw(DateTimeOffset withdrawnAtUtc, string reason)
     {
         if (Status != ResultStatus.Published)
         {
             throw new InvalidOperationException("Only published results can be withdrawn.");
         }
+        if (string.IsNullOrWhiteSpace(reason))
+        {
+            throw new ArgumentException("A withdraw reason is required.", nameof(reason));
+        }
+        if (reason.Trim().Length > MaxWithdrawReasonLength)
+        {
+            throw new ArgumentException("The withdraw reason is too long.", nameof(reason));
+        }
 
         Status = ResultStatus.Withdrawn;
         WithdrawnAtUtc = withdrawnAtUtc.ToUniversalTime();
+        WithdrawReason = reason.Trim();
     }
 
     private static void ValidateText(string title, string content)

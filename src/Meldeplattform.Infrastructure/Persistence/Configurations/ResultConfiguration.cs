@@ -21,6 +21,9 @@ public sealed class ResultConfiguration : IEntityTypeConfiguration<Result>
         builder.Property(result => result.UpdatedAtUtc).HasColumnName("updated_at_utc");
         builder.Property(result => result.PublishedAtUtc).HasColumnName("published_at_utc");
         builder.Property(result => result.WithdrawnAtUtc).HasColumnName("withdrawn_at_utc");
+        builder.Property(result => result.WithdrawReason)
+            .HasColumnName("withdraw_reason")
+            .HasMaxLength(Result.MaxWithdrawReasonLength);
         builder.Property(result => result.RowVersion).IsRowVersion();
 
         builder.HasOne<Survey>()

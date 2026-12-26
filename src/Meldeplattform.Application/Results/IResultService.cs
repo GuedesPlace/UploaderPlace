@@ -12,6 +12,11 @@ public interface IResultService
         Guid reporterUserId,
         CancellationToken cancellationToken = default);
 
+    Task<Result?> FindPublishedForReporterAsync(
+        Guid reporterUserId,
+        Guid resultId,
+        CancellationToken cancellationToken = default);
+
     Task<ResultOperationResult> CreateAsync(
         Guid actorUserId,
         Guid surveyId,
@@ -39,6 +44,7 @@ public interface IResultService
     Task<ResultOperationResult> WithdrawAsync(
         Guid actorUserId,
         Guid resultId,
+        string reason,
         CancellationToken cancellationToken = default);
 }
 

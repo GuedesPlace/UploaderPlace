@@ -41,21 +41,28 @@ else
     private IReadOnlyCollection<Result> ResultItems { get; set; } = [];
     private string? StatusMessage { get; set; }
 
-    protected override async Task OnInitializedAsync()
+    protected override async Task OnParametersSetAsync()
     {
         var principal = (await AuthenticationStateProvider.GetAuthenticationStateAsync()).User;
         var user = await UserManager.GetUserAsync(principal);
         if (user is null)
         {
             StatusMessage = "Konto konnte nicht geladen werden.";
+            ResultItems = [];
             return;
         }
 
-        var results = await ResultService.ListPublishedForReporterAsync(user.Id);
         if (ResultId is not null)
         {
-            results = results.Where(result => result.Id == ResultId.Value).ToArray();
+            var result = await ResultService.FindPublishedForReporterAsync(user.Id, ResultId.Value);
+            ResultItems = result is null ? [] : [result];
+            StatusMessage = result is null
+                ? "Das angeforderte Resultat ist nicht verfügbar."
+                : null;
+            return;
         }
-        ResultItems = results;
+
+        ResultItems = await ResultService.ListPublishedForReporterAsync(user.Id);
+        StatusMessage = null;
     }
 }

@@ -365,6 +365,11 @@ namespace Meldeplattform.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("updated_by_user_id");
 
+                    b.Property<string>("WithdrawReason")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("withdraw_reason");
+
                     b.Property<DateTimeOffset?>("WithdrawnAtUtc")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("withdrawn_at_utc");

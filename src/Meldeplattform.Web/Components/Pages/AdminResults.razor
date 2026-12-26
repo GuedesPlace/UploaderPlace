@@ -36,11 +36,11 @@
     </div>
     <div>
         <label for="create-title">Titel</label>
-        <InputText id="create-title" @bind-Value="CreateModel.Title" />
+        <InputText id="create-title" maxlength="@Result.MaxTitleLength" @bind-Value="CreateModel.Title" />
     </div>
     <div>
         <label for="create-content">Inhalt</label>
-        <InputTextArea id="create-content" @bind-Value="CreateModel.Content" />
+        <InputTextArea id="create-content" maxlength="@Result.MaxContentLength" @bind-Value="CreateModel.Content" />
     </div>
     <button type="submit">Entwurf erstellen</button>
 </EditForm>
@@ -80,7 +80,7 @@ else
                         }
                         @if (result.Status == ResultStatus.Published)
                         {
-                            <button type="button" @onclick="() => Withdraw(result.Id)">Zurückziehen</button>
+                            <button type="button" @onclick="() => WithdrawModel = new ResultWithdrawModel(result.Id)">Zurückziehen</button>
                         }
                     </td>
                 </tr>
@@ -97,19 +97,34 @@ else
         <ValidationSummary />
         <div>
             <label for="edit-title">Titel</label>
-            <InputText id="edit-title" @bind-Value="EditModel.Title" />
+            <InputText id="edit-title" maxlength="@Result.MaxTitleLength" @bind-Value="EditModel.Title" />
         </div>
         <div>
             <label for="edit-content">Inhalt</label>
-            <InputTextArea id="edit-content" @bind-Value="EditModel.Content" />
+            <InputTextArea id="edit-content" maxlength="@Result.MaxContentLength" @bind-Value="EditModel.Content" />
         </div>
         <button type="submit">Änderungen speichern</button>
+    </EditForm>
+}
+
+@if (WithdrawModel is not null)
+{
+    <h2>Resultat zurückziehen</h2>
+    <EditForm Model="@WithdrawModel" OnValidSubmit="WithdrawResult" FormName="withdraw-result">
+        <DataAnnotationsValidator />
+        <ValidationSummary />
+        <div>
+            <label for="withdraw-reason">Begründung</label>
+            <InputTextArea id="withdraw-reason" maxlength="@Result.MaxWithdrawReasonLength" @bind-Value="WithdrawModel.Reason" />
+        </div>
+        <button type="submit">Rückzug bestätigen</button>
     </EditForm>
 }
 
 @code {
     private readonly ResultCreateModel CreateModel = new();
     private ResultEditModel? EditModel { get; set; }
+    private ResultWithdrawModel? WithdrawModel { get; set; }
     private IReadOnlyCollection<Result> Results { get; set; } = [];
     private IReadOnlyCollection<Survey> OpenSurveys { get; set; } = [];
     private Dictionary<Guid, string> SurveyTitles { get; set; } = new();
@@ -153,7 +168,7 @@ else
             CreateModel.SurveyId,
             CreateModel.Title,
             CreateModel.Content);
-        StatusMessage = operation.Succeeded ? "Entwurf erstellt." : $"Fehler: {operation.Error}";
+        StatusMessage = operation.Succeeded ? "Entwurf erstellt." : MapError(operation.Error);
         if (operation.Succeeded)
         {
             CreateModel.Reset();
@@ -177,7 +192,7 @@ else
             EditModel.ResultId,
             EditModel.Title,
             EditModel.Content);
-        StatusMessage = operation.Succeeded ? "Änderungen gespeichert." : $"Fehler: {operation.Error}";
+        StatusMessage = operation.Succeeded ? "Änderungen gespeichert." : MapError(operation.Error);
         EditModel = null;
         await RefreshAsync();
     }
@@ -187,7 +202,7 @@ else
         var actorId = await GetActorIdAsync();
         if (actorId is null) return;
         var operation = await ResultService.MarkReadyAsync(actorId.Value, resultId);
-        StatusMessage = operation.Succeeded ? "Resultat ist bereit." : $"Fehler: {operation.Error}";
+        StatusMessage = operation.Succeeded ? "Resultat ist bereit." : MapError(operation.Error);
         await RefreshAsync();
     }
 
@@ -196,16 +211,25 @@ else
         var actorId = await GetActorIdAsync();
         if (actorId is null) return;
         var operation = await ResultService.PublishAsync(actorId.Value, resultId);
-        StatusMessage = operation.Succeeded ? "Resultat veröffentlicht." : $"Fehler: {operation.Error}";
+        StatusMessage = operation.Succeeded ? "Resultat veröffentlicht." : MapError(operation.Error);
         await RefreshAsync();
     }
 
-    private async Task Withdraw(Guid resultId)
+    private async Task WithdrawResult()
     {
+        if (WithdrawModel is null)
+        {
+            return;
+        }
+
         var actorId = await GetActorIdAsync();
         if (actorId is null) return;
-        var operation = await ResultService.WithdrawAsync(actorId.Value, resultId);
-        StatusMessage = operation.Succeeded ? "Resultat zurückgezogen." : $"Fehler: {operation.Error}";
+        var operation = await ResultService.WithdrawAsync(
+            actorId.Value,
+            WithdrawModel.ResultId,
+            WithdrawModel.Reason);
+        StatusMessage = operation.Succeeded ? "Resultat zurückgezogen." : MapError(operation.Error);
+        WithdrawModel = null;
         await RefreshAsync();
     }
 
@@ -216,12 +240,30 @@ else
         return user?.Id;
     }
 
+    private static string MapError(string? error)
+    {
+        return error switch
+        {
+            "not_authorized" => "Aktion nicht erlaubt.",
+            "not_found" => "Resultat wurde nicht gefunden.",
+            "survey_not_open" => "Die Umfrage ist nicht geöffnet.",
+            "concurrency" => "Das Resultat wurde parallel geändert. Bitte neu laden und erneut versuchen.",
+            "title_invalid" => $"Titel ist erforderlich und darf maximal {Result.MaxTitleLength} Zeichen enthalten.",
+            "content_invalid" => $"Inhalt ist erforderlich und darf maximal {Result.MaxContentLength} Zeichen enthalten.",
+            "withdraw_reason_invalid" => $"Eine Begründung ist erforderlich und darf maximal {Result.MaxWithdrawReasonLength} Zeichen enthalten.",
+            "invalid_transition" => "Der gewünschte Statuswechsel ist für das aktuelle Resultat nicht zulässig.",
+            _ => "Aktion konnte nicht ausgeführt werden."
+        };
+    }
+
     private sealed class ResultCreateModel
     {
         public Guid SurveyId { get; set; }
-        [Required, StringLength(Result.MaxTitleLength)]
+        [Required(ErrorMessage = "Titel ist erforderlich.")]
+        [StringLength(Result.MaxTitleLength, ErrorMessage = "Titel darf maximal 255 Zeichen enthalten.")]
         public string Title { get; set; } = string.Empty;
-        [Required, StringLength(Result.MaxContentLength)]
+        [Required(ErrorMessage = "Inhalt ist erforderlich.")]
+        [StringLength(Result.MaxContentLength, ErrorMessage = "Inhalt darf maximal 100000 Zeichen enthalten.")]
         public string Content { get; set; } = string.Empty;
 
         public void Reset()
@@ -242,9 +284,24 @@ else
         }
 
         public Guid ResultId { get; }
-        [Required, StringLength(Result.MaxTitleLength)]
+        [Required(ErrorMessage = "Titel ist erforderlich.")]
+        [StringLength(Result.MaxTitleLength, ErrorMessage = "Titel darf maximal 255 Zeichen enthalten.")]
         public string Title { get; set; } = string.Empty;
-        [Required, StringLength(Result.MaxContentLength)]
+        [Required(ErrorMessage = "Inhalt ist erforderlich.")]
+        [StringLength(Result.MaxContentLength, ErrorMessage = "Inhalt darf maximal 100000 Zeichen enthalten.")]
         public string Content { get; set; } = string.Empty;
+    }
+
+    private sealed class ResultWithdrawModel
+    {
+        public ResultWithdrawModel(Guid resultId)
+        {
+            ResultId = resultId;
+        }
+
+        public Guid ResultId { get; }
+        [Required(ErrorMessage = "Begründung ist erforderlich.")]
+        [StringLength(Result.MaxWithdrawReasonLength, ErrorMessage = "Begründung darf maximal 2000 Zeichen enthalten.")]
+        public string Reason { get; set; } = string.Empty;
     }
 }

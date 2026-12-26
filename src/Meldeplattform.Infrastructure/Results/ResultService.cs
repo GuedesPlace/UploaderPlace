@@ -40,6 +40,22 @@ public sealed class ResultService(
         return await resultRepository.ListPublishedForRecipientAsync(reporterUserId, cancellationToken);
     }
 
+    public async Task<Result?> FindPublishedForReporterAsync(
+        Guid reporterUserId,
+        Guid resultId,
+        CancellationToken cancellationToken = default)
+    {
+        if (!await IsActiveReporterAsync(reporterUserId, cancellationToken))
+        {
+            return null;
+        }
+
+        return await resultRepository.FindPublishedForRecipientAsync(
+            resultId,
+            reporterUserId,
+            cancellationToken);
+    }
+
     public async Task<ResultOperationResult> CreateAsync(
         Guid actorUserId,
         Guid surveyId,
@@ -69,7 +85,12 @@ public sealed class ResultService(
         }
         catch (ArgumentException exception)
         {
-            return new ResultOperationResult(false, Error: exception.Message);
+            return new ResultOperationResult(false, Error: exception.ParamName switch
+            {
+                "title" => "title_invalid",
+                "content" => "content_invalid",
+                _ => "invalid_input"
+            });
         }
     }
 
@@ -80,6 +101,7 @@ public sealed class ResultService(
         string content,
         CancellationToken cancellationToken = default)
         => MutateAsync(actorUserId, resultId, "result.update",
+            null,
             (result, now) =>
             {
                 result.Update(title, content, actorUserId, now);
@@ -92,6 +114,7 @@ public sealed class ResultService(
         Guid resultId,
         CancellationToken cancellationToken = default)
         => MutateAsync(actorUserId, resultId, "result.ready",
+            EnsureOpenSurveyAsync,
             (result, now) =>
             {
                 result.MarkReadyForPublication(now);
@@ -104,27 +127,24 @@ public sealed class ResultService(
         Guid resultId,
         CancellationToken cancellationToken = default)
         => MutateAsync(actorUserId, resultId, "result.publish",
-            async (result, now) =>
+            EnsureOpenSurveyAsync,
+            (result, now) =>
             {
-                var survey = await dbContext.Surveys
-                    .SingleOrDefaultAsync(item => item.Id == result.SurveyId, cancellationToken);
-                if (survey is null || survey.Status != SurveyStatus.Open)
-                {
-                    throw new InvalidOperationException("Closed surveys cannot publish results.");
-                }
-
                 result.Publish(now);
+                return Task.CompletedTask;
             },
             cancellationToken);
 
     public Task<ResultOperationResult> WithdrawAsync(
         Guid actorUserId,
         Guid resultId,
+        string reason,
         CancellationToken cancellationToken = default)
         => MutateAsync(actorUserId, resultId, "result.withdraw",
+            null,
             (result, now) =>
             {
-                result.Withdraw(now);
+                result.Withdraw(now, reason);
                 return Task.CompletedTask;
             },
             cancellationToken);
@@ -133,6 +153,7 @@ public sealed class ResultService(
         Guid actorUserId,
         Guid resultId,
         string action,
+        Func<Result, CancellationToken, Task<string?>>? validate,
         Func<Result, DateTimeOffset, Task> mutate,
         CancellationToken cancellationToken)
     {
@@ -150,6 +171,15 @@ public sealed class ResultService(
 
         try
         {
+            if (validate is not null)
+            {
+                var validationError = await validate(result, cancellationToken);
+                if (validationError is not null)
+                {
+                    return new ResultOperationResult(false, Error: validationError);
+                }
+            }
+
             await mutate(result, DateTimeOffset.UtcNow);
             auditEventRepository.Add(NewAudit(result.Id, actorUserId, action, "Succeeded"));
             await unitOfWork.SaveChangesAsync(cancellationToken);
@@ -161,12 +191,33 @@ public sealed class ResultService(
         }
         catch (InvalidOperationException exception)
         {
-            return new ResultOperationResult(false, Error: exception.Message);
+            return new ResultOperationResult(false, Error: exception.Message == "Only draft results can be marked ready for publication." ||
+                exception.Message == "Only ready results can be published." ||
+                exception.Message == "Only published results can be withdrawn." ||
+                exception.Message == "Published or withdrawn results cannot be edited."
+                    ? "invalid_transition"
+                    : "invalid_operation");
         }
         catch (ArgumentException exception)
         {
-            return new ResultOperationResult(false, Error: exception.Message);
+            return new ResultOperationResult(false, Error: exception.ParamName switch
+            {
+                "title" => "title_invalid",
+                "content" => "content_invalid",
+                "reason" => "withdraw_reason_invalid",
+                _ => "invalid_input"
+            });
         }
+    }
+
+    private async Task<string?> EnsureOpenSurveyAsync(Result result, CancellationToken cancellationToken)
+    {
+        var survey = await dbContext.Surveys
+            .AsNoTracking()
+            .SingleOrDefaultAsync(item => item.Id == result.SurveyId, cancellationToken);
+        return survey is null || survey.Status != SurveyStatus.Open
+            ? "survey_not_open"
+            : null;
     }
 
     private async Task<bool> IsActiveAdminAsync(

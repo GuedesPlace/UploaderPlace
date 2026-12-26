@@ -16,6 +16,7 @@ using Npgsql;
 using Meldeplattform.Application.Authorization;
 using Meldeplattform.Infrastructure.Files;
 using Meldeplattform.Application.Files;
+using Meldeplattform.Application.Results;
 
 namespace Meldeplattform.IntegrationTests;
 
@@ -184,7 +185,7 @@ public sealed class PostgresIntegrationTests
 
         var publishedResult = await dbContext.Results
             .SingleAsync(item => item.Id == result.Id);
-        publishedResult.Withdraw(now.AddDays(3));
+        publishedResult.Withdraw(now.AddDays(3), "Inhalt wurde durch aktualisierte Bewertung ersetzt.");
         await dbContext.SaveChangesAsync();
         Assert.Null(await repository.FindPublishedForRecipientAsync(publishedResult.Id, memberId));
 
@@ -194,6 +195,260 @@ public sealed class PostgresIntegrationTests
             dbContext.Reports.Add(new Report(survey.Id, memberId, "Duplicate", now));
             await dbContext.SaveChangesAsync();
         });
+    }
+
+    [Fact]
+    public async Task ResultService_MarkReady_RejectsClosedSurvey()
+    {
+        if (!_fixture.IsAvailable)
+        {
+            return;
+        }
+
+        await using var migrationContext = _fixture.CreateContext();
+        await migrationContext.Database.MigrateAsync();
+        await migrationContext.Database.ExecuteSqlRawAsync(
+            """
+            TRUNCATE TABLE
+                "results",
+                "survey_participants",
+                "surveys",
+                "reporter_group_memberships",
+                "reporter_groups",
+                "AspNetUserRoles",
+                "AspNetUserLogins",
+                "AspNetUserClaims",
+                "AspNetRoleClaims",
+                "AspNetRoles",
+                "AspNetUsers"
+            RESTART IDENTITY CASCADE
+            """);
+
+        var services = new ServiceCollection();
+        services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
+        services.AddLogging();
+        services.AddInfrastructure(_fixture.ConnectionString!);
+
+        await using var provider = services.BuildServiceProvider();
+        await using var scope = provider.CreateAsyncScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var userManager = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+        var roleManager = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole<Guid>>>();
+        var resultService = scope.ServiceProvider.GetRequiredService<IResultService>();
+
+        await roleManager.CreateAsync(new IdentityRole<Guid> { Id = Guid.NewGuid(), Name = AuthorizationRoles.Admin });
+        var admin = new ApplicationUser
+        {
+            Id = Guid.NewGuid(),
+            UserName = "admin-ready@example.invalid",
+            Email = "admin-ready@example.invalid",
+            EmailConfirmed = true,
+            IsActive = true
+        };
+        Assert.True((await userManager.CreateAsync(admin, "Admin#Password123456")).Succeeded);
+        Assert.True((await userManager.AddToRoleAsync(admin, AuthorizationRoles.Admin)).Succeeded);
+
+        var now = DateTimeOffset.UtcNow;
+        var group = new ReporterGroup("Ready Group", null, now);
+        dbContext.ReporterGroups.Add(group);
+        var survey = new Survey(group.Id, admin.Id, "Closed Survey", null, now, []);
+        survey.Close(now.AddMinutes(1));
+        dbContext.Surveys.Add(survey);
+        var result = new Result(survey.Id, admin.Id, "Draft", "Content", now);
+        dbContext.Results.Add(result);
+        await dbContext.SaveChangesAsync();
+
+        var operation = await resultService.MarkReadyAsync(admin.Id, result.Id);
+
+        Assert.False(operation.Succeeded);
+        Assert.Equal("survey_not_open", operation.Error);
+        await dbContext.Entry(result).ReloadAsync();
+        Assert.Equal(ResultStatus.Draft, result.Status);
+    }
+
+    [Fact]
+    public async Task ResultService_FindPublishedForReporter_RequiresSnapshotParticipationAndOpenSurvey()
+    {
+        if (!_fixture.IsAvailable)
+        {
+            return;
+        }
+
+        await using var migrationContext = _fixture.CreateContext();
+        await migrationContext.Database.MigrateAsync();
+        await migrationContext.Database.ExecuteSqlRawAsync(
+            """
+            TRUNCATE TABLE
+                "results",
+                "survey_participants",
+                "surveys",
+                "reporter_group_memberships",
+                "reporter_groups",
+                "AspNetUserRoles",
+                "AspNetUserLogins",
+                "AspNetUserClaims",
+                "AspNetRoleClaims",
+                "AspNetRoles",
+                "AspNetUsers"
+            RESTART IDENTITY CASCADE
+            """);
+
+        var services = new ServiceCollection();
+        services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
+        services.AddLogging();
+        services.AddInfrastructure(_fixture.ConnectionString!);
+
+        await using var provider = services.BuildServiceProvider();
+        await using var scope = provider.CreateAsyncScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var userManager = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+        var roleManager = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole<Guid>>>();
+        var resultService = scope.ServiceProvider.GetRequiredService<IResultService>();
+
+        await roleManager.CreateAsync(new IdentityRole<Guid> { Id = Guid.NewGuid(), Name = AuthorizationRoles.Admin });
+        await roleManager.CreateAsync(new IdentityRole<Guid> { Id = Guid.NewGuid(), Name = AuthorizationRoles.Reporter });
+
+        var admin = new ApplicationUser
+        {
+            Id = Guid.NewGuid(),
+            UserName = "admin-results@example.invalid",
+            Email = "admin-results@example.invalid",
+            EmailConfirmed = true,
+            IsActive = true
+        };
+        var participant = new ApplicationUser
+        {
+            Id = Guid.NewGuid(),
+            UserName = "participant@example.invalid",
+            Email = "participant@example.invalid",
+            EmailConfirmed = true,
+            IsActive = true
+        };
+        var outsider = new ApplicationUser
+        {
+            Id = Guid.NewGuid(),
+            UserName = "outsider@example.invalid",
+            Email = "outsider@example.invalid",
+            EmailConfirmed = true,
+            IsActive = true
+        };
+
+        Assert.True((await userManager.CreateAsync(admin, "Admin#Password123456")).Succeeded);
+        Assert.True((await userManager.CreateAsync(participant, "Reporter#Password123456")).Succeeded);
+        Assert.True((await userManager.CreateAsync(outsider, "Reporter#Password123457")).Succeeded);
+        Assert.True((await userManager.AddToRoleAsync(admin, AuthorizationRoles.Admin)).Succeeded);
+        Assert.True((await userManager.AddToRoleAsync(participant, AuthorizationRoles.Reporter)).Succeeded);
+        Assert.True((await userManager.AddToRoleAsync(outsider, AuthorizationRoles.Reporter)).Succeeded);
+
+        var now = DateTimeOffset.UtcNow;
+        var group = new ReporterGroup("Result Group", null, now);
+        dbContext.ReporterGroups.Add(group);
+        dbContext.ReporterGroupMemberships.Add(new ReporterGroupMembership(group.Id, participant.Id, now));
+        var survey = new Survey(group.Id, admin.Id, "Result Survey", null, now, [participant.Id]);
+        dbContext.Surveys.Add(survey);
+
+        var result = new Result(survey.Id, admin.Id, "Public Result", "Content", now);
+        result.MarkReadyForPublication(now.AddMinutes(1));
+        result.Publish(now.AddMinutes(2));
+        dbContext.Results.Add(result);
+        await dbContext.SaveChangesAsync();
+
+        Assert.NotNull(await resultService.FindPublishedForReporterAsync(participant.Id, result.Id));
+        Assert.Null(await resultService.FindPublishedForReporterAsync(outsider.Id, result.Id));
+
+        survey.Close(now.AddMinutes(3));
+        await dbContext.SaveChangesAsync();
+
+        Assert.Null(await resultService.FindPublishedForReporterAsync(participant.Id, result.Id));
+    }
+
+    [Fact]
+    public async Task ResultService_Update_ReturnsConcurrencyErrorOnParallelChange()
+    {
+        if (!_fixture.IsAvailable)
+        {
+            return;
+        }
+
+        await using var migrationContext = _fixture.CreateContext();
+        await migrationContext.Database.MigrateAsync();
+        await migrationContext.Database.ExecuteSqlRawAsync(
+            """
+            TRUNCATE TABLE
+                "results",
+                "survey_participants",
+                "surveys",
+                "reporter_group_memberships",
+                "reporter_groups",
+                "AspNetUserRoles",
+                "AspNetUserLogins",
+                "AspNetUserClaims",
+                "AspNetRoleClaims",
+                "AspNetRoles",
+                "AspNetUsers"
+            RESTART IDENTITY CASCADE
+            """);
+
+        var services = new ServiceCollection();
+        services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
+        services.AddLogging();
+        services.AddInfrastructure(_fixture.ConnectionString!);
+
+        await using var provider = services.BuildServiceProvider();
+
+        Guid adminId;
+        Guid resultId;
+        var now = DateTimeOffset.UtcNow;
+
+        await using (var seedScope = provider.CreateAsyncScope())
+        {
+            var dbContext = seedScope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var userManager = seedScope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+            var roleManager = seedScope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole<Guid>>>();
+
+            await roleManager.CreateAsync(new IdentityRole<Guid> { Id = Guid.NewGuid(), Name = AuthorizationRoles.Admin });
+            adminId = Guid.NewGuid();
+            var admin = new ApplicationUser
+            {
+                Id = adminId,
+                UserName = "admin-concurrency@example.invalid",
+                Email = "admin-concurrency@example.invalid",
+                EmailConfirmed = true,
+                IsActive = true
+            };
+            Assert.True((await userManager.CreateAsync(admin, "Admin#Password123456")).Succeeded);
+            Assert.True((await userManager.AddToRoleAsync(admin, AuthorizationRoles.Admin)).Succeeded);
+
+            var group = new ReporterGroup("Concurrency Group", null, now);
+            dbContext.ReporterGroups.Add(group);
+            var survey = new Survey(group.Id, adminId, "Concurrency Survey", null, now, []);
+            dbContext.Surveys.Add(survey);
+            var result = new Result(survey.Id, adminId, "Concurrency", "Initial", now);
+            dbContext.Results.Add(result);
+            await dbContext.SaveChangesAsync();
+            resultId = result.Id;
+        }
+
+        await using var scopeA = provider.CreateAsyncScope();
+        await using var scopeB = provider.CreateAsyncScope();
+        var dbA = scopeA.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var dbB = scopeB.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var serviceA = scopeA.ServiceProvider.GetRequiredService<IResultService>();
+
+        _ = await dbA.Results.SingleAsync(item => item.Id == resultId);
+
+        var concurrentResult = await dbB.Results.SingleAsync(item => item.Id == resultId);
+        concurrentResult.Update("Changed in other scope", "Second update", adminId, now.AddMinutes(1));
+        await dbB.SaveChangesAsync();
+
+        var operation = await serviceA.UpdateAsync(
+            adminId,
+            resultId,
+            "Stale update",
+            "Will conflict");
+
+        Assert.False(operation.Succeeded);
+        Assert.Equal("concurrency", operation.Error);
     }
 
     [Fact]
