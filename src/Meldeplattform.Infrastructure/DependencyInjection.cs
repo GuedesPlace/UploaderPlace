@@ -11,6 +11,8 @@ using Microsoft.AspNetCore.Authorization;
 using Meldeplattform.Application.Files;
 using Meldeplattform.Infrastructure.Files;
 using Microsoft.Extensions.Hosting;
+using Meldeplattform.Application.Results;
+using Meldeplattform.Infrastructure.Results;
 
 namespace Meldeplattform.Infrastructure;
 
@@ -35,6 +37,7 @@ public static class DependencyInjection
         services.AddSingleton<IMalwareScanner, ClamAvScanner>();
         services.AddHostedService<QuarantineCleanupService>();
         services.AddScoped<IResultRepository, ResultRepository>();
+        services.AddScoped<IResultService, ResultService>();
         services.AddScoped<IInvitationRepository, InvitationRepository>();
         services.AddScoped<IAuditEventRepository, AuditEventRepository>();
         services.AddScoped<IUnitOfWork>(provider =>

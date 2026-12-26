@@ -2,6 +2,9 @@ namespace Meldeplattform.Domain;
 
 public sealed class Result
 {
+    public const int MaxTitleLength = 255;
+    public const int MaxContentLength = 100_000;
+
     public Guid Id { get; private init; } = Guid.NewGuid();
     public Guid SurveyId { get; private init; }
     public string Title { get; private set; } = string.Empty;
@@ -22,10 +25,7 @@ public sealed class Result
     {
         ArgumentOutOfRangeException.ThrowIfEqual(surveyId, Guid.Empty);
         ArgumentOutOfRangeException.ThrowIfEqual(createdByUserId, Guid.Empty);
-        if (string.IsNullOrWhiteSpace(title))
-        {
-            throw new ArgumentException("A title is required.", nameof(title));
-        }
+        ValidateText(title, content);
 
         SurveyId = surveyId;
         CreatedByUserId = createdByUserId;
@@ -45,6 +45,21 @@ public sealed class Result
         UpdatedAtUtc = updatedAtUtc.ToUniversalTime();
     }
 
+    public void Update(string title, string content, Guid updatedByUserId, DateTimeOffset updatedAtUtc)
+    {
+        if (Status is not ResultStatus.Draft and not ResultStatus.ReadyForPublication)
+        {
+            throw new InvalidOperationException("Published or withdrawn results cannot be edited.");
+        }
+
+        ArgumentOutOfRangeException.ThrowIfEqual(updatedByUserId, Guid.Empty);
+        ValidateText(title, content);
+        Title = title.Trim();
+        Content = content;
+        UpdatedByUserId = updatedByUserId;
+        UpdatedAtUtc = updatedAtUtc.ToUniversalTime();
+    }
+
     public void Publish(DateTimeOffset publishedAtUtc)
     {
         if (Status is not ResultStatus.ReadyForPublication)
@@ -54,5 +69,36 @@ public sealed class Result
 
         PublishedAtUtc = publishedAtUtc.ToUniversalTime();
         Status = ResultStatus.Published;
+    }
+
+    public void Withdraw(DateTimeOffset withdrawnAtUtc)
+    {
+        if (Status != ResultStatus.Published)
+        {
+            throw new InvalidOperationException("Only published results can be withdrawn.");
+        }
+
+        Status = ResultStatus.Withdrawn;
+        WithdrawnAtUtc = withdrawnAtUtc.ToUniversalTime();
+    }
+
+    private static void ValidateText(string title, string content)
+    {
+        if (string.IsNullOrWhiteSpace(title))
+        {
+            throw new ArgumentException("A title is required.", nameof(title));
+        }
+        if (title.Trim().Length > MaxTitleLength)
+        {
+            throw new ArgumentException("The title is too long.", nameof(title));
+        }
+        if (content is null)
+        {
+            throw new ArgumentException("Content is required.", nameof(content));
+        }
+        if (content.Length > MaxContentLength)
+        {
+            throw new ArgumentException("The content is too long.", nameof(content));
+        }
     }
 }

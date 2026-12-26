@@ -1,0 +1,250 @@
+@page "/admin/results"
+@attribute [Authorize(Policy = AuthorizationPolicies.AdminOnly)]
+@rendermode InteractiveServer
+@using Meldeplattform.Application.Results
+@using Meldeplattform.Domain
+@using Meldeplattform.Infrastructure.Identity
+@using Meldeplattform.Infrastructure.Persistence
+@using Microsoft.AspNetCore.Identity
+@using Microsoft.EntityFrameworkCore
+@inject IResultService ResultService
+@inject AuthenticationStateProvider AuthenticationStateProvider
+@inject UserManager<ApplicationUser> UserManager
+@inject ApplicationDbContext DbContext
+
+<PageTitle>Resultatverwaltung</PageTitle>
+<h1>Resultatverwaltung</h1>
+
+@if (!string.IsNullOrWhiteSpace(StatusMessage))
+{
+    <p role="status">@StatusMessage</p>
+}
+
+<h2>Neues Resultat</h2>
+<EditForm Model="@CreateModel" OnValidSubmit="CreateResult" FormName="create-result">
+    <DataAnnotationsValidator />
+    <ValidationSummary />
+    <div>
+        <label for="create-survey">Umfrage</label>
+        <select id="create-survey" @bind="CreateModel.SurveyId">
+            <option value="@Guid.Empty">Umfrage auswählen</option>
+            @foreach (var survey in OpenSurveys)
+            {
+                <option value="@survey.Id">@survey.Title</option>
+            }
+        </select>
+    </div>
+    <div>
+        <label for="create-title">Titel</label>
+        <InputText id="create-title" @bind-Value="CreateModel.Title" />
+    </div>
+    <div>
+        <label for="create-content">Inhalt</label>
+        <InputTextArea id="create-content" @bind-Value="CreateModel.Content" />
+    </div>
+    <button type="submit">Entwurf erstellen</button>
+</EditForm>
+
+<h2>Bestehende Resultate</h2>
+@if (Results.Count == 0)
+{
+    <p>Keine Resultate vorhanden.</p>
+}
+else
+{
+    <table>
+        <thead>
+            <tr><th>Titel</th><th>Status</th><th>Umfrage</th><th>Aktionen</th></tr>
+        </thead>
+        <tbody>
+            @foreach (var result in Results)
+            {
+                <tr>
+                    <td>@result.Title</td>
+                    <td>@result.Status</td>
+                    <td>@SurveyTitles.GetValueOrDefault(result.SurveyId, result.SurveyId.ToString())</td>
+                    <td>
+                        @if (result.Status is ResultStatus.Draft or ResultStatus.ReadyForPublication)
+                        {
+                            <button type="button" @onclick="() => EditModel = new ResultEditModel(result.Id, result.Title, result.Content)">
+                                Bearbeiten
+                            </button>
+                        }
+                        @if (result.Status == ResultStatus.Draft)
+                        {
+                            <button type="button" @onclick="() => MarkReady(result.Id)">Bereit markieren</button>
+                        }
+                        @if (result.Status == ResultStatus.ReadyForPublication)
+                        {
+                            <button type="button" @onclick="() => Publish(result.Id)">Veröffentlichen</button>
+                        }
+                        @if (result.Status == ResultStatus.Published)
+                        {
+                            <button type="button" @onclick="() => Withdraw(result.Id)">Zurückziehen</button>
+                        }
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@if (EditModel is not null)
+{
+    <h2>Resultat bearbeiten</h2>
+    <EditForm Model="@EditModel" OnValidSubmit="UpdateResult" FormName="edit-result">
+        <DataAnnotationsValidator />
+        <ValidationSummary />
+        <div>
+            <label for="edit-title">Titel</label>
+            <InputText id="edit-title" @bind-Value="EditModel.Title" />
+        </div>
+        <div>
+            <label for="edit-content">Inhalt</label>
+            <InputTextArea id="edit-content" @bind-Value="EditModel.Content" />
+        </div>
+        <button type="submit">Änderungen speichern</button>
+    </EditForm>
+}
+
+@code {
+    private readonly ResultCreateModel CreateModel = new();
+    private ResultEditModel? EditModel { get; set; }
+    private IReadOnlyCollection<Result> Results { get; set; } = [];
+    private IReadOnlyCollection<Survey> OpenSurveys { get; set; } = [];
+    private Dictionary<Guid, string> SurveyTitles { get; set; } = new();
+    private string? StatusMessage { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await RefreshAsync();
+    }
+
+    private async Task RefreshAsync()
+    {
+        var actorId = await GetActorIdAsync();
+        if (actorId is null)
+        {
+            return;
+        }
+
+        Results = await ResultService.ListForAdminAsync(actorId.Value);
+        OpenSurveys = await DbContext.Surveys
+            .AsNoTracking()
+            .Where(survey => survey.Status == SurveyStatus.Open)
+            .OrderBy(survey => survey.Title)
+            .ToListAsync();
+        SurveyTitles = await DbContext.Surveys
+            .AsNoTracking()
+            .ToDictionaryAsync(survey => survey.Id, survey => survey.Title);
+    }
+
+    private async Task CreateResult()
+    {
+        var actorId = await GetActorIdAsync();
+        if (actorId is null || CreateModel.SurveyId == Guid.Empty)
+        {
+            StatusMessage = "Umfrage und Angaben sind erforderlich.";
+            return;
+        }
+
+        var operation = await ResultService.CreateAsync(
+            actorId.Value,
+            CreateModel.SurveyId,
+            CreateModel.Title,
+            CreateModel.Content);
+        StatusMessage = operation.Succeeded ? "Entwurf erstellt." : $"Fehler: {operation.Error}";
+        if (operation.Succeeded)
+        {
+            CreateModel.Reset();
+        }
+        await RefreshAsync();
+    }
+
+    private async Task UpdateResult()
+    {
+        if (EditModel is null)
+        {
+            return;
+        }
+        var actorId = await GetActorIdAsync();
+        if (actorId is null)
+        {
+            return;
+        }
+        var operation = await ResultService.UpdateAsync(
+            actorId.Value,
+            EditModel.ResultId,
+            EditModel.Title,
+            EditModel.Content);
+        StatusMessage = operation.Succeeded ? "Änderungen gespeichert." : $"Fehler: {operation.Error}";
+        EditModel = null;
+        await RefreshAsync();
+    }
+
+    private async Task MarkReady(Guid resultId)
+    {
+        var actorId = await GetActorIdAsync();
+        if (actorId is null) return;
+        var operation = await ResultService.MarkReadyAsync(actorId.Value, resultId);
+        StatusMessage = operation.Succeeded ? "Resultat ist bereit." : $"Fehler: {operation.Error}";
+        await RefreshAsync();
+    }
+
+    private async Task Publish(Guid resultId)
+    {
+        var actorId = await GetActorIdAsync();
+        if (actorId is null) return;
+        var operation = await ResultService.PublishAsync(actorId.Value, resultId);
+        StatusMessage = operation.Succeeded ? "Resultat veröffentlicht." : $"Fehler: {operation.Error}";
+        await RefreshAsync();
+    }
+
+    private async Task Withdraw(Guid resultId)
+    {
+        var actorId = await GetActorIdAsync();
+        if (actorId is null) return;
+        var operation = await ResultService.WithdrawAsync(actorId.Value, resultId);
+        StatusMessage = operation.Succeeded ? "Resultat zurückgezogen." : $"Fehler: {operation.Error}";
+        await RefreshAsync();
+    }
+
+    private async Task<Guid?> GetActorIdAsync()
+    {
+        var principal = (await AuthenticationStateProvider.GetAuthenticationStateAsync()).User;
+        var user = await UserManager.GetUserAsync(principal);
+        return user?.Id;
+    }
+
+    private sealed class ResultCreateModel
+    {
+        public Guid SurveyId { get; set; }
+        [Required, StringLength(Result.MaxTitleLength)]
+        public string Title { get; set; } = string.Empty;
+        [Required, StringLength(Result.MaxContentLength)]
+        public string Content { get; set; } = string.Empty;
+
+        public void Reset()
+        {
+            SurveyId = Guid.Empty;
+            Title = string.Empty;
+            Content = string.Empty;
+        }
+    }
+
+    private sealed class ResultEditModel
+    {
+        public ResultEditModel(Guid resultId, string title, string content)
+        {
+            ResultId = resultId;
+            Title = title;
+            Content = content;
+        }
+
+        public Guid ResultId { get; }
+        [Required, StringLength(Result.MaxTitleLength)]
+        public string Title { get; set; } = string.Empty;
+        [Required, StringLength(Result.MaxContentLength)]
+        public string Content { get; set; } = string.Empty;
+    }
+}

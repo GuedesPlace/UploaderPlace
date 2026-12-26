@@ -178,6 +178,16 @@ public sealed class PostgresIntegrationTests
         Assert.NotNull(await repository.FindPublishedForRecipientAsync(result.Id, memberId));
         Assert.Null(await repository.FindPublishedForRecipientAsync(result.Id, outsiderId));
 
+        survey.Close(now.AddDays(2));
+        await dbContext.SaveChangesAsync();
+        Assert.Null(await repository.FindPublishedForRecipientAsync(result.Id, memberId));
+
+        var publishedResult = await dbContext.Results
+            .SingleAsync(item => item.Id == result.Id);
+        publishedResult.Withdraw(now.AddDays(3));
+        await dbContext.SaveChangesAsync();
+        Assert.Null(await repository.FindPublishedForRecipientAsync(publishedResult.Id, memberId));
+
         await Assert.ThrowsAsync<DbUpdateException>(async () =>
         {
             dbContext.Reports.Add(new Report(survey.Id, memberId, "First", now));
