@@ -290,6 +290,14 @@ Dateinamen und Datei-/Rohinhalte werden niemals gespeichert.
 in begrenzten Batches und ist restart-sicher.
 **Entschieden:** Berechtigte Administratoren erhalten eine paginierte ADMIN-Ansicht
 sowie CSV- und JSON-Exporte über serverseitige, `AdminOnly`-geschützte Endpunkte.
+**Entschieden:** Exporte sind auf maximal 10.000 Einträge begrenzt. Überschreitungen
+werden abgeschnitten und als Metadaten (`X-Audit-Export-Limit`,
+`X-Audit-Export-Truncated`) gekennzeichnet.
+**Entschieden:** Optionale Felder bleiben formatkonsistent: JSON serialisiert
+`null` explizit, CSV verwendet ein leeres Feld (`""`).
+**Entschieden:** `RedactedContextJson` speichert ein flaches JSON-Objekt
+`{ "<key>": "<value>" }` mit allowlist-gesteuerten Schlüsseln und auf 128 Zeichen
+begrenzten Werten.
 **Begründung:** Die Kombination macht Auditereignisse korrelierbar und für Betrieb/
 Abnahme auswertbar, ohne Secrets oder personenbezogene Payloads in den Log-Store zu
 übertragen.

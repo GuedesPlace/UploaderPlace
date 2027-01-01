@@ -28,14 +28,25 @@ public sealed class AuditEventQuery(ApplicationDbContext dbContext) : IAuditEven
         return new AuditPage(items, totalCount, page, pageSize);
     }
 
-    public async Task<IReadOnlyCollection<AuditEvent>> ExportAsync(
+    public async Task<AuditExportPage> ExportAsync(
         AuditFilter filter,
+        int maxEntries,
         CancellationToken cancellationToken = default)
     {
-        return await ApplyFilter(dbContext.AuditEvents.AsNoTracking(), filter)
+        var boundedMaxEntries = Math.Clamp(maxEntries, 1, AuditExportDefaults.MaxEntries);
+        var items = await ApplyFilter(dbContext.AuditEvents.AsNoTracking(), filter)
             .OrderByDescending(item => item.OccurredAtUtc)
-            .Take(100_000)
+            .ThenByDescending(item => item.Id)
+            .Take(boundedMaxEntries + 1)
             .ToListAsync(cancellationToken);
+
+        var isTruncated = items.Count > boundedMaxEntries;
+        if (isTruncated)
+        {
+            items.RemoveAt(items.Count - 1);
+        }
+
+        return new AuditExportPage(items, boundedMaxEntries, isTruncated);
     }
 
     private static IQueryable<AuditEvent> ApplyFilter(
