@@ -189,6 +189,20 @@ public sealed class PostgresIntegrationTests
         await dbContext.SaveChangesAsync();
         Assert.Null(await repository.FindPublishedForRecipientAsync(publishedResult.Id, memberId));
 
+        var invalidWithdrawnResult = new Result(
+            survey.Id,
+            Guid.NewGuid(),
+            "Unzulässiger Direktzugriff",
+            "Content",
+            now);
+        dbContext.Results.Add(invalidWithdrawnResult);
+        await dbContext.SaveChangesAsync();
+
+        await Assert.ThrowsAsync<PostgresException>(() =>
+            dbContext.Database.ExecuteSqlRawAsync(
+                """UPDATE "results" SET "status" = 3, "withdraw_reason" = NULL WHERE "id" = {0}""",
+                invalidWithdrawnResult.Id));
+
         await Assert.ThrowsAsync<DbUpdateException>(async () =>
         {
             dbContext.Reports.Add(new Report(survey.Id, memberId, "First", now));

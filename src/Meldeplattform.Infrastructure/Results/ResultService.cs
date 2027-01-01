@@ -1,3 +1,4 @@
+using System.Data;
 using Meldeplattform.Application.Authorization;
 using Meldeplattform.Application.Persistence;
 using Meldeplattform.Application.Results;
@@ -162,20 +163,30 @@ public sealed class ResultService(
             return new ResultOperationResult(false, Error: "not_authorized");
         }
 
-        var result = await dbContext.Results
-            .SingleOrDefaultAsync(item => item.Id == resultId, cancellationToken);
-        if (result is null)
-        {
-            return new ResultOperationResult(false, Error: "not_found");
-        }
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(
+            IsolationLevel.Serializable,
+            cancellationToken);
 
         try
         {
+            await dbContext.Database.ExecuteSqlInterpolatedAsync(
+                $"""SELECT "id" FROM "results" WHERE "id" = {resultId} FOR UPDATE""",
+                cancellationToken);
+
+            var result = await dbContext.Results
+                .SingleOrDefaultAsync(item => item.Id == resultId, cancellationToken);
+            if (result is null)
+            {
+                await transaction.RollbackAsync(cancellationToken);
+                return new ResultOperationResult(false, Error: "not_found");
+            }
+
             if (validate is not null)
             {
                 var validationError = await validate(result, cancellationToken);
                 if (validationError is not null)
                 {
+                    await transaction.RollbackAsync(cancellationToken);
                     return new ResultOperationResult(false, Error: validationError);
                 }
             }
@@ -183,14 +194,17 @@ public sealed class ResultService(
             await mutate(result, DateTimeOffset.UtcNow);
             auditEventRepository.Add(NewAudit(result.Id, actorUserId, action, "Succeeded"));
             await unitOfWork.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
             return new ResultOperationResult(true, result.Id);
         }
         catch (DbUpdateConcurrencyException)
         {
+            await transaction.RollbackAsync(cancellationToken);
             return new ResultOperationResult(false, Error: "concurrency");
         }
         catch (InvalidOperationException exception)
         {
+            await transaction.RollbackAsync(cancellationToken);
             return new ResultOperationResult(false, Error: exception.Message == "Only draft results can be marked ready for publication." ||
                 exception.Message == "Only ready results can be published." ||
                 exception.Message == "Only published results can be withdrawn." ||
@@ -200,6 +214,7 @@ public sealed class ResultService(
         }
         catch (ArgumentException exception)
         {
+            await transaction.RollbackAsync(cancellationToken);
             return new ResultOperationResult(false, Error: exception.ParamName switch
             {
                 "title" => "title_invalid",
@@ -212,8 +227,11 @@ public sealed class ResultService(
 
     private async Task<string?> EnsureOpenSurveyAsync(Result result, CancellationToken cancellationToken)
     {
+        await dbContext.Database.ExecuteSqlInterpolatedAsync(
+            $"""SELECT "id" FROM "surveys" WHERE "id" = {result.SurveyId} FOR UPDATE""",
+            cancellationToken);
+
         var survey = await dbContext.Surveys
-            .AsNoTracking()
             .SingleOrDefaultAsync(item => item.Id == result.SurveyId, cancellationToken);
         return survey is null || survey.Status != SurveyStatus.Open
             ? "survey_not_open"

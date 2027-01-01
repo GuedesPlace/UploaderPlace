@@ -2,6 +2,7 @@
 @page "/results/{ResultId:guid}"
 @attribute [Authorize(Policy = AuthorizationPolicies.ReporterOnly)]
 @rendermode InteractiveServer
+@implements IAsyncDisposable
 @using Meldeplattform.Application.Results
 @using Meldeplattform.Domain
 @using Meldeplattform.Infrastructure.Identity
@@ -40,8 +41,28 @@ else
 
     private IReadOnlyCollection<Result> ResultItems { get; set; } = [];
     private string? StatusMessage { get; set; }
+    private PeriodicTimer? RevalidationTimer;
+    private CancellationTokenSource? RevalidationCancellation;
+    private Task? RevalidationTask;
 
     protected override async Task OnParametersSetAsync()
+    {
+        await RefreshResultItemsAsync();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+        {
+            return;
+        }
+
+        RevalidationCancellation = new CancellationTokenSource();
+        RevalidationTimer = new PeriodicTimer(TimeSpan.FromSeconds(30));
+        RevalidationTask = RevalidatePeriodicallyAsync(RevalidationTimer, RevalidationCancellation.Token);
+    }
+
+    private async Task RefreshResultItemsAsync()
     {
         var principal = (await AuthenticationStateProvider.GetAuthenticationStateAsync()).User;
         var user = await UserManager.GetUserAsync(principal);
@@ -64,5 +85,33 @@ else
 
         ResultItems = await ResultService.ListPublishedForReporterAsync(user.Id);
         StatusMessage = null;
+    }
+
+    private async Task RevalidatePeriodicallyAsync(PeriodicTimer timer, CancellationToken cancellationToken)
+    {
+        try
+        {
+            while (await timer.WaitForNextTickAsync(cancellationToken))
+            {
+                await RefreshResultItemsAsync();
+                await InvokeAsync(StateHasChanged);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        RevalidationCancellation?.Cancel();
+        RevalidationTimer?.Dispose();
+
+        if (RevalidationTask is not null)
+        {
+            await RevalidationTask;
+        }
+
+        RevalidationCancellation?.Dispose();
     }
 }

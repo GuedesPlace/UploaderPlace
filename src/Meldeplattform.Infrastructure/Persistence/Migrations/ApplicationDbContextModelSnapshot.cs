@@ -388,6 +388,7 @@ namespace Meldeplattform.Infrastructure.Persistence.Migrations
                     b.ToTable("results", null, t =>
                         {
                             t.HasCheckConstraint("ck_results_status", "status IN (0, 1, 2, 3)");
+                           t.HasCheckConstraint("ck_results_withdraw_reason", "status <> 3 OR (withdraw_reason IS NOT NULL AND char_length(btrim(withdraw_reason)) BETWEEN 1 AND 2000)");
                         });
                 });
 
