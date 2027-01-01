@@ -2,6 +2,7 @@ using Meldeplattform.Application.Audit;
 using Meldeplattform.Application.Persistence;
 using Meldeplattform.Domain;
 using Meldeplattform.Infrastructure.Audit;
+using System.Text.Json;
 
 namespace Meldeplattform.UnitTests;
 
@@ -11,7 +12,8 @@ public sealed class AuditRecorderTests
     public async Task RecordAsync_RedactsForbiddenAndUnknownContext()
     {
         var repository = new RecordingAuditRepository();
-        var recorder = new AuditRecorder(repository);
+        var unitOfWork = new RecordingUnitOfWork();
+        var recorder = new AuditRecorder(repository, unitOfWork);
 
         await recorder.RecordAsync(new AuditRecord(
             Guid.NewGuid(),
@@ -32,7 +34,12 @@ public sealed class AuditRecorderTests
 
         Assert.NotNull(repository.Event);
         Assert.Equal("Succeeded", repository.Event.Outcome);
-        Assert.Contains("\"status\":\"Succeeded\"", repository.Event.RedactedContextJson);
+        Assert.NotNull(repository.Event.RedactedContextJson);
+        using var document = JsonDocument.Parse(repository.Event.RedactedContextJson!);
+        var root = document.RootElement;
+        Assert.Equal(JsonValueKind.Object, root.ValueKind);
+        Assert.Single(root.EnumerateObject());
+        Assert.Equal("Succeeded", root.GetProperty("status").GetString());
         Assert.DoesNotContain("SecretPassword", repository.Event.RedactedContextJson);
         Assert.DoesNotContain("SecretToken", repository.Event.RedactedContextJson);
         Assert.DoesNotContain("123456", repository.Event.RedactedContextJson);
@@ -45,7 +52,8 @@ public sealed class AuditRecorderTests
     public async Task RecordAsync_UsesUtcAndProvidedCorrelationId()
     {
         var repository = new RecordingAuditRepository();
-        var recorder = new AuditRecorder(repository);
+        var unitOfWork = new RecordingUnitOfWork();
+        var recorder = new AuditRecorder(repository, unitOfWork);
         var correlationId = Guid.NewGuid();
 
         await recorder.RecordAsync(new AuditRecord(
@@ -60,6 +68,30 @@ public sealed class AuditRecorderTests
         Assert.NotNull(repository.Event);
         Assert.Equal(correlationId, repository.Event!.CorrelationId);
         Assert.Equal(TimeSpan.Zero, repository.Event!.OccurredAtUtc.Offset);
+        Assert.Equal(1, unitOfWork.SaveChangesCallCount);
+    }
+
+    [Fact]
+    public async Task RecordAsync_TruncatesContextValuesTo128Characters()
+    {
+        var repository = new RecordingAuditRepository();
+        var unitOfWork = new RecordingUnitOfWork();
+        var recorder = new AuditRecorder(repository, unitOfWork);
+        var longStatus = new string('A', 200);
+
+        await recorder.RecordAsync(new AuditRecord(
+            Guid.NewGuid(),
+            AuditActions.SettingsChanged,
+            "Settings",
+            "settings-id",
+            "Succeeded",
+            new Dictionary<string, string?> { ["status"] = longStatus }));
+
+        Assert.NotNull(repository.Event?.RedactedContextJson);
+        using var document = JsonDocument.Parse(repository.Event!.RedactedContextJson!);
+        var value = document.RootElement.GetProperty("status").GetString();
+        Assert.NotNull(value);
+        Assert.Equal(128, value!.Length);
     }
 
     private sealed class RecordingAuditRepository : IAuditEventRepository
@@ -71,9 +103,16 @@ public sealed class AuditRecorderTests
             Event = auditEvent;
         }
 
-        public Task SaveChangesAsync(CancellationToken cancellationToken = default)
+    }
+
+    private sealed class RecordingUnitOfWork : IUnitOfWork
+    {
+        public int SaveChangesCallCount { get; private set; }
+
+        public Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
         {
-            return Task.CompletedTask;
+            SaveChangesCallCount++;
+            return Task.FromResult(1);
         }
     }
 }

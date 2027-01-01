@@ -5,7 +5,9 @@ using Meldeplattform.Domain;
 
 namespace Meldeplattform.Infrastructure.Audit;
 
-public sealed class AuditRecorder(IAuditEventRepository auditEventRepository) : IAuditRecorder
+public sealed class AuditRecorder(
+    IAuditEventRepository auditEventRepository,
+    IUnitOfWork unitOfWork) : IAuditRecorder
 {
     private static readonly HashSet<string> AllowedContextKeys = new(StringComparer.Ordinal)
     {
@@ -77,6 +79,6 @@ public sealed class AuditRecorder(IAuditEventRepository auditEventRepository) : 
             record.CorrelationId ?? Guid.NewGuid(),
             redactedContextJson);
         auditEventRepository.Add(auditEvent);
-        await auditEventRepository.SaveChangesAsync(cancellationToken);
+        await unitOfWork.SaveChangesAsync(cancellationToken);
     }
 }

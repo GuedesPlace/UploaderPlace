@@ -28,10 +28,15 @@
 </EditForm>
 
 <p>
-    <a href="/admin/audit/export.csv" target="_blank" rel="noopener">CSV exportieren</a>
+    <a href='@BuildExportUri("csv")' target="_blank" rel="noopener">CSV exportieren</a>
     |
-    <a href="/admin/audit/export.json" target="_blank" rel="noopener">JSON exportieren</a>
+    <a href='@BuildExportUri("json")' target="_blank" rel="noopener">JSON exportieren</a>
 </p>
+<p>Exportlimit: maximal @AuditExportDefaults.MaxEntries Einträge pro Export.</p>
+@if (Page is not null && Page.TotalCount > AuditExportDefaults.MaxEntries)
+{
+    <p role="status">Die aktuelle Filtermenge überschreitet das Exportlimit. Exportdateien werden gekürzt.</p>
+}
 
 @if (Page is null)
 {
@@ -82,10 +87,12 @@ else
     }
 }
 
+@implements IDisposable
 @code {
     private AuditFilterModel FilterModel { get; } = new();
     private AuditPage? Page { get; set; }
     private int CurrentPage { get; set; } = 1;
+    private readonly AdminAuditLoadContext _loadContext = new();
 
     protected override async Task OnInitializedAsync()
     {
@@ -119,7 +126,54 @@ else
             FilterModel.ResourceType,
             FilterModel.Outcome,
             FilterModel.ResourceId);
-        Page = await AuditQuery.QueryAsync(filter, CurrentPage, 25, CancellationToken.None);
+        var (token, sequence) = _loadContext.BeginLoad();
+        if (token == CancellationToken.None)
+        {
+            return;
+        }
+
+        try
+        {
+            var result = await AuditQuery.QueryAsync(filter, CurrentPage, 25, token);
+            if (!_loadContext.IsCurrent(sequence, token))
+            {
+                return;
+            }
+
+            Page = result;
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+        }
+    }
+
+    private string BuildExportUri(string format)
+    {
+        var query = new List<string>();
+        AddQuery(query, "action", FilterModel.Action);
+        AddQuery(query, "resourceType", FilterModel.ResourceType);
+        AddQuery(query, "resourceId", FilterModel.ResourceId);
+        AddQuery(query, "outcome", FilterModel.Outcome);
+
+        var queryString = query.Count == 0
+            ? string.Empty
+            : "?" + string.Join("&", query);
+        return $"/admin/audit/export.{format}{queryString}";
+    }
+
+    private static void AddQuery(ICollection<string> query, string key, string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return;
+        }
+
+        query.Add($"{Uri.EscapeDataString(key)}={Uri.EscapeDataString(value)}");
+    }
+
+    public void Dispose()
+    {
+        _loadContext.Dispose();
     }
 
     private sealed class AuditFilterModel

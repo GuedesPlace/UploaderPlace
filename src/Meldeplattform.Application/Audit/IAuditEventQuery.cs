@@ -16,6 +16,16 @@ public sealed record AuditPage(
     int Page,
     int PageSize);
 
+public sealed record AuditExportPage(
+    IReadOnlyCollection<AuditEvent> Items,
+    int AppliedLimit,
+    bool IsTruncated);
+
+public static class AuditExportDefaults
+{
+    public const int MaxEntries = 10_000;
+}
+
 public interface IAuditEventQuery
 {
     Task<AuditPage> QueryAsync(
@@ -24,7 +34,8 @@ public interface IAuditEventQuery
         int pageSize,
         CancellationToken cancellationToken = default);
 
-    Task<IReadOnlyCollection<AuditEvent>> ExportAsync(
+    Task<AuditExportPage> ExportAsync(
         AuditFilter filter,
+        int maxEntries,
         CancellationToken cancellationToken = default);
 }

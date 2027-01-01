@@ -532,16 +532,38 @@ static string Csv(string? value)
     return $"\"{escaped}\"";
 }
 
+static string? TrimOrNull(string? value)
+{
+    return string.IsNullOrWhiteSpace(value)
+        ? null
+        : value.Trim();
+}
+
+static AuditFilter BuildAuditFilter(HttpRequest request)
+{
+    var query = request.Query;
+    return new AuditFilter(
+        null,
+        null,
+        TrimOrNull(query["action"]),
+        TrimOrNull(query["resourceType"]),
+        TrimOrNull(query["outcome"]),
+        TrimOrNull(query["resourceId"]));
+}
+
 app.MapGet("/admin/audit/export.csv", async (
+    HttpContext httpContext,
     IAuditEventQuery auditQuery,
     CancellationToken cancellationToken) =>
 {
-    var items = await auditQuery.ExportAsync(
-        new AuditFilter(null, null, null, null, null, null),
+    var export = await auditQuery.ExportAsync(
+        BuildAuditFilter(httpContext.Request),
+        AuditExportDefaults.MaxEntries,
         cancellationToken);
+
     var builder = new StringBuilder();
     builder.AppendLine("occurred_at_utc,actor_user_id,action,resource_type,resource_id,outcome,correlation_id,redacted_context_json");
-    foreach (var item in items)
+    foreach (var item in export.Items)
     {
         builder.AppendLine(string.Join(",",
             Csv(item.OccurredAtUtc.ToString("O")),
@@ -554,6 +576,8 @@ app.MapGet("/admin/audit/export.csv", async (
             Csv(item.RedactedContextJson)));
     }
 
+    httpContext.Response.Headers.Append("X-Audit-Export-Limit", export.AppliedLimit.ToString());
+    httpContext.Response.Headers.Append("X-Audit-Export-Truncated", export.IsTruncated ? "true" : "false");
     return Results.File(
         Encoding.UTF8.GetBytes(builder.ToString()),
         "text/csv",
@@ -561,13 +585,15 @@ app.MapGet("/admin/audit/export.csv", async (
 }).RequireAuthorization(AuthorizationPolicies.AdminOnly);
 
 app.MapGet("/admin/audit/export.json", async (
+    HttpContext httpContext,
     IAuditEventQuery auditQuery,
     CancellationToken cancellationToken) =>
 {
-    var items = await auditQuery.ExportAsync(
-        new AuditFilter(null, null, null, null, null, null),
+    var export = await auditQuery.ExportAsync(
+        BuildAuditFilter(httpContext.Request),
+        AuditExportDefaults.MaxEntries,
         cancellationToken);
-    var payload = items.Select(item => new
+    var payload = export.Items.Select(item => new
     {
         occurredAtUtc = item.OccurredAtUtc,
         actorUserId = item.ActorUserId,
@@ -578,6 +604,8 @@ app.MapGet("/admin/audit/export.json", async (
         correlationId = item.CorrelationId,
         redactedContext = item.RedactedContextJson
     });
+    httpContext.Response.Headers.Append("X-Audit-Export-Limit", export.AppliedLimit.ToString());
+    httpContext.Response.Headers.Append("X-Audit-Export-Truncated", export.IsTruncated ? "true" : "false");
     var json = JsonSerializer.Serialize(payload);
     return Results.Text(json, "application/json");
 }).RequireAuthorization(AuthorizationPolicies.AdminOnly);
