@@ -275,6 +275,9 @@ Dateireferenzdatensatz auf ungesicherte Daten verweisen zu lassen.
 kompensierbarer Fehler) oder Datenbanklöschung ohne Dateibeseitigung (verworfen wegen
 Rohdatenrest). **Folge:** Der Worker läuft bei Start und stündlich, sammelt keine
 Storage-Pfade oder Dateiinhalte in Logs und ergänzt den bestehenden Quarantäne-Cleanup.
+Für Upload und Purge werden Survey- und Report-Zeilen in derselben Sperrreihenfolge
+abgesichert. Lokale Löschoperationen bleiben auf den konfigurierten Storage-Root begrenzt;
+Symlinks außerhalb des Roots werden verweigert.
 
 ## Offene Entscheidungen
 

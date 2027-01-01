@@ -24,11 +24,13 @@ public sealed class RetentionPurgeHostedService(
                 if (result.ReportsClaimed > 0)
                 {
                     logger.LogInformation(
-                        "Retention purge batch claimed {ReportsClaimed}, purged {ReportsPurged}, deleted {FilesDeleted}, failures {Failures}.",
+                        "Retention purge batch claimed {ReportsClaimed}, purged {ReportsPurged}, deleted {FilesDeleted}, missing {MissingFiles}, failures {Failures}, retries {RetryCount}.",
                         result.ReportsClaimed,
                         result.ReportsPurged,
                         result.FilesDeleted,
-                        result.Failures);
+                        result.MissingFiles,
+                        result.Failures,
+                        result.RetryCount);
                 }
 
                 if (result.Failures > 0)

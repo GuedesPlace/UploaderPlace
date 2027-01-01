@@ -4,7 +4,9 @@ public sealed record RetentionPurgeResult(
     int ReportsClaimed,
     int ReportsPurged,
     int FilesDeleted,
-    int Failures);
+    int Failures,
+    int MissingFiles = 0,
+    int RetryCount = 0);
 
 public interface IRetentionPurgeService
 {

@@ -1,5 +1,11 @@
 namespace Meldeplattform.Application.Files;
 
+public enum FileDeletionOutcome
+{
+    Deleted,
+    Missing
+}
+
 public interface IFileStorage
 {
     Task<QuarantinedFile> WriteToQuarantineAsync(
@@ -10,6 +16,10 @@ public interface IFileStorage
     Task MoveToActiveAsync(string storageKey, CancellationToken cancellationToken = default);
 
     Task DeleteAsync(string storageKey, CancellationToken cancellationToken = default);
+
+    Task<FileDeletionOutcome> TryDeleteAsync(
+        string storageKey,
+        CancellationToken cancellationToken = default);
 
     Task DeleteQuarantineArtifactsAsync(
         string storageKey,
