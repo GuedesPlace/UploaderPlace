@@ -96,6 +96,10 @@ begründetes Remote-Setup freigegeben wurde.
 7. **Retention:** Vor jeder Abfrage wird Ablauf geprüft; ein Worker löscht idempotent Datei,
    DB-Metadaten und bezieht fehlgeschlagene Vorgänge in Retry ein. Backups altern unabhängig
    und dürfen Rohdaten nie länger als sechs Monate wiederherstellen.
+   8. **Retention-Purge:** Der `RetentionPurgeHostedService` prüft beim Start und stündlich
+     begrenzte Batches abgelaufener Meldungen. `PendingDelete` wird vor Dateibeseitigung
+     persistiert; fehlende Dateien und Wiederholungen bleiben idempotent. Nach Dateilöschung
+     werden Dateimetadaten und Meldungsdatensatz gemeinsam aus der Datenbank entfernt.
 
 ## Transaktionen und Konsistenz
 

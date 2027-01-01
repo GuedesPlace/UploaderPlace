@@ -22,9 +22,16 @@ public sealed class LocalFileStorage : IFileStorage
         _quarantinePath = Path.Combine(_rootPath, "quarantine");
         _activePath = Path.Combine(_rootPath, "active");
 
+        if (Directory.Exists(_rootPath))
+        {
+            EnsureDirectoryNotSymlink(_rootPath);
+        }
         Directory.CreateDirectory(_tempPath);
         Directory.CreateDirectory(_quarantinePath);
         Directory.CreateDirectory(_activePath);
+        EnsureDirectoryNotSymlink(_tempPath);
+        EnsureDirectoryNotSymlink(_quarantinePath);
+        EnsureDirectoryNotSymlink(_activePath);
         RestrictDirectoryPermissions(_tempPath);
         RestrictDirectoryPermissions(_quarantinePath);
         RestrictDirectoryPermissions(_activePath);
@@ -86,13 +93,25 @@ public sealed class LocalFileStorage : IFileStorage
         return Task.CompletedTask;
     }
 
-    public Task DeleteAsync(string storageKey, CancellationToken cancellationToken = default)
+    public async Task DeleteAsync(string storageKey, CancellationToken cancellationToken = default)
     {
+        await TryDeleteAsync(storageKey, cancellationToken);
+    }
+
+    public Task<FileDeletionOutcome> TryDeleteAsync(
+        string storageKey,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
         ValidateStorageKey(storageKey);
-        DeleteIfPresent(GetTempPath(storageKey));
-        DeleteIfPresent(GetQuarantinePath(storageKey));
-        DeleteIfPresent(GetActivePath(storageKey));
-        return Task.CompletedTask;
+
+        var deleted = false;
+        deleted |= DeleteIfPresent(GetTempPath(storageKey));
+        deleted |= DeleteIfPresent(GetQuarantinePath(storageKey));
+        deleted |= DeleteIfPresent(GetActivePath(storageKey));
+
+        return Task.FromResult(
+            deleted ? FileDeletionOutcome.Deleted : FileDeletionOutcome.Missing);
     }
 
     public Task DeleteQuarantineArtifactsAsync(
@@ -158,6 +177,20 @@ public sealed class LocalFileStorage : IFileStorage
             UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
     }
 
+    private static void EnsureDirectoryNotSymlink(string path)
+    {
+        if (!Directory.Exists(path))
+        {
+            return;
+        }
+
+        var attributes = File.GetAttributes(path);
+        if ((attributes & FileAttributes.ReparsePoint) != 0)
+        {
+            throw new IOException("A storage directory may not be a symlink.");
+        }
+    }
+
     private static void RestrictFilePermissions(string path)
     {
         if (OperatingSystem.IsWindows())
@@ -170,11 +203,101 @@ public sealed class LocalFileStorage : IFileStorage
             UnixFileMode.UserRead | UnixFileMode.UserWrite);
     }
 
-    private static void DeleteIfPresent(string path)
+    private bool DeleteIfPresent(string path)
     {
-        if (File.Exists(path))
+        EnsureTargetWithinStorageRoot(path);
+
+        if (Directory.Exists(path))
         {
+            throw new IOException("Storage deletion target is a directory.");
+        }
+
+        FileAttributes attributes;
+        try
+        {
+            attributes = File.GetAttributes(path);
+        }
+        catch (FileNotFoundException)
+        {
+            return false;
+        }
+        catch (DirectoryNotFoundException)
+        {
+            return false;
+        }
+
+        if ((attributes & FileAttributes.ReparsePoint) != 0)
+        {
+            var link = new FileInfo(path);
+            var target = link.ResolveLinkTarget(returnFinalTarget: true);
+            if (target is null)
+            {
+                throw new IOException("The storage deletion target is an unresolved symlink.");
+            }
+
+            EnsureResolvedTargetWithinStorageRoot(target.FullName);
             File.Delete(path);
+            return true;
+        }
+
+        if (!File.Exists(path))
+        {
+            return false;
+        }
+
+        File.Delete(path);
+        return true;
+    }
+
+    private void EnsureTargetWithinStorageRoot(string path)
+    {
+        var fullPath = Path.GetFullPath(path);
+        EnsureResolvedTargetWithinStorageRoot(fullPath);
+
+        var parent = Path.GetDirectoryName(fullPath);
+        while (!string.IsNullOrEmpty(parent))
+        {
+            if (Directory.Exists(parent))
+            {
+                var attributes = File.GetAttributes(parent);
+                if ((attributes & FileAttributes.ReparsePoint) != 0)
+                {
+                    throw new IOException("A storage directory component is a symlink.");
+                }
+            }
+
+            if (Path.GetFullPath(parent).Equals(_rootPath, StringComparison.Ordinal))
+            {
+                break;
+            }
+
+            var next = Path.GetDirectoryName(parent);
+            if (next is null || next.Equals(parent, StringComparison.Ordinal))
+            {
+                break;
+            }
+            parent = next;
+        }
+    }
+
+    private void EnsureResolvedTargetWithinStorageRoot(string resolvedPath)
+    {
+        var fullRoot = _rootPath.EndsWith(Path.DirectorySeparatorChar)
+            ? _rootPath
+            : _rootPath + Path.DirectorySeparatorChar;
+        var fullPath = Path.GetFullPath(resolvedPath);
+        var relative = Path.GetRelativePath(_rootPath, fullPath);
+
+        if (relative == ".." ||
+            relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal) ||
+            Path.IsPathRooted(relative))
+        {
+            throw new IOException("Storage deletion target resolves outside the storage root.");
+        }
+
+        if (!fullPath.StartsWith(fullRoot, StringComparison.Ordinal))
+        {
+            throw new IOException("Storage deletion target is outside the storage root.");
         }
     }
 

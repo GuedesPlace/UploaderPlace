@@ -56,6 +56,14 @@ public sealed class ReportUploadService : IReportUploadService
         await _dbContext.Database.ExecuteSqlInterpolatedAsync(
             $"""SELECT "id" FROM "surveys" WHERE "id" = {surveyId} FOR UPDATE""",
             cancellationToken);
+        await _dbContext.Database.ExecuteSqlInterpolatedAsync(
+            $"""
+            SELECT "id"
+            FROM "reports"
+            WHERE "survey_id" = {surveyId} AND "owner_user_id" = {ownerUserId}
+            FOR UPDATE
+            """,
+            cancellationToken);
 
         var survey = await _dbContext.Surveys
             .Include(item => item.Participants)
@@ -81,6 +89,13 @@ public sealed class ReportUploadService : IReportUploadService
             .SingleOrDefaultAsync(
                 item => item.SurveyId == surveyId && item.OwnerUserId == ownerUserId,
                 cancellationToken);
+        if (report is not null &&
+            (RetentionPolicy.IsExpired(report.ExpiresAtUtc, DateTimeOffset.UtcNow) ||
+             report.Status == ReportStatus.Expired))
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            return new ReportUploadResult(false, report.Id, "The report retention period has expired.");
+        }
         if (report is null)
         {
             report = new Report(surveyId, ownerUserId, description, DateTimeOffset.UtcNow);

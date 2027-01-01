@@ -13,6 +13,8 @@ using Meldeplattform.Infrastructure.Files;
 using Microsoft.Extensions.Hosting;
 using Meldeplattform.Application.Results;
 using Meldeplattform.Infrastructure.Results;
+using Meldeplattform.Application.Retention;
+using Meldeplattform.Infrastructure.Retention;
 
 namespace Meldeplattform.Infrastructure;
 
@@ -36,6 +38,8 @@ public static class DependencyInjection
         services.AddSingleton<IFileStorage, LocalFileStorage>();
         services.AddSingleton<IMalwareScanner, ClamAvScanner>();
         services.AddHostedService<QuarantineCleanupService>();
+        services.AddScoped<IRetentionPurgeService, RetentionPurgeService>();
+        services.AddHostedService<RetentionPurgeHostedService>();
         services.AddScoped<IResultRepository, ResultRepository>();
         services.AddScoped<IResultService, ResultService>();
         services.AddScoped<IInvitationRepository, InvitationRepository>();

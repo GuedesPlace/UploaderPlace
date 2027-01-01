@@ -92,7 +92,7 @@ public sealed class UploadedFile
 
     public void MarkPendingDelete(DateTimeOffset deletedAtUtc)
     {
-        if (StorageStatus == FileStorageStatus.Deleted)
+        if (StorageStatus is FileStorageStatus.PendingDelete or FileStorageStatus.Deleted)
         {
             return;
         }

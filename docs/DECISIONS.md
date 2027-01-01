@@ -261,6 +261,24 @@ Resultate sind unveränderlich. Rückzugsbegründungen werden persistent gespeic
 Rückzug, Umfrageschließung und deaktivierte Konten machen
 Meldersicht sofort unwirksam.
 
+## ADR-022 – Restart-sicherer Retention-Purge
+
+**Entschieden:** Abgelaufene Meldungen werden durch einen periodischen
+`BackgroundService` in begrenzten Batches purged. Der Purge setzt zuerst
+`Expired`/`PendingDelete`, speichert diesen Zwischenzustand, löscht danach Dateiartefakte
+und entfernt erst anschließend Dateimetadaten und Meldungsdatensatz. Wiederholungen
+akzeptieren fehlende Dateien und bereits gelöschte Metadaten als idempotenten Abschluss.
+**Begründung:** Dateisystem und Datenbank sind nicht atomar. Ein persistierter
+Löschzustand ermöglicht Kompensations- und Restart-Semantik, ohne einen abgeschlossenen
+Dateireferenzdatensatz auf ungesicherte Daten verweisen zu lassen.
+**Alternative:** Sofortiges Löschen nur aus dem Worker (verworfen wegen nicht
+kompensierbarer Fehler) oder Datenbanklöschung ohne Dateibeseitigung (verworfen wegen
+Rohdatenrest). **Folge:** Der Worker läuft bei Start und stündlich, sammelt keine
+Storage-Pfade oder Dateiinhalte in Logs und ergänzt den bestehenden Quarantäne-Cleanup.
+Für Upload und Purge werden Survey- und Report-Zeilen in derselben Sperrreihenfolge
+abgesichert. Lokale Löschoperationen bleiben auf den konfigurierten Storage-Root begrenzt;
+Symlinks außerhalb des Roots werden verweigert.
+
 ## Offene Entscheidungen
 
 Die Entscheidungen müssen vor der jeweils genannten Phase getroffen und hier protokolliert

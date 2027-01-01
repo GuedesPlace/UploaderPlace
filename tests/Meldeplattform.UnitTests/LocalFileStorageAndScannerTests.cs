@@ -72,6 +72,123 @@ public sealed class LocalFileStorageAndScannerTests
     }
 
     [Fact]
+    public async Task DeleteAsync_RemovesExistingFileAndReturnsDeleted()
+    {
+        var rootPath = CreateTempDirectory();
+        try
+        {
+            var storage = CreateStorage(rootPath);
+            var key = Guid.NewGuid().ToString("N");
+            await storage.WriteToQuarantineAsync(new MemoryStream([1, 2, 3]), key);
+            await storage.MoveToActiveAsync(key);
+
+            var outcome = await storage.TryDeleteAsync(key);
+
+            Assert.Equal(FileDeletionOutcome.Deleted, outcome);
+            Assert.False(File.Exists(Path.Combine(rootPath, "active", key + ".bin")));
+        }
+        finally
+        {
+            Directory.Delete(rootPath, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task DeleteAsync_MissingFileReturnsMissing()
+    {
+        var rootPath = CreateTempDirectory();
+        try
+        {
+            var storage = CreateStorage(rootPath);
+            var outcome = await storage.TryDeleteAsync(Guid.NewGuid().ToString("N"));
+
+            Assert.Equal(FileDeletionOutcome.Missing, outcome);
+        }
+        finally
+        {
+            Directory.Delete(rootPath, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task DeleteAsync_RejectsTraversalStorageKey()
+    {
+        var rootPath = CreateTempDirectory();
+        try
+        {
+            var storage = CreateStorage(rootPath);
+
+            await Assert.ThrowsAsync<ArgumentException>(() =>
+                storage.TryDeleteAsync("../outside"));
+        }
+        finally
+        {
+            Directory.Delete(rootPath, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task DeleteAsync_DeletesSymlinkInsideStorageRoot()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var rootPath = CreateTempDirectory();
+        try
+        {
+            var storage = CreateStorage(rootPath);
+            var key = Guid.NewGuid().ToString("N");
+            var targetPath = Path.Combine(rootPath, "active", "retained.bin");
+            var linkPath = Path.Combine(rootPath, "active", key + ".bin");
+            await File.WriteAllBytesAsync(targetPath, [1, 2, 3]);
+            File.CreateSymbolicLink(linkPath, targetPath);
+
+            var outcome = await storage.TryDeleteAsync(key);
+
+            Assert.Equal(FileDeletionOutcome.Deleted, outcome);
+            Assert.False(File.Exists(linkPath));
+            Assert.True(File.Exists(targetPath));
+        }
+        finally
+        {
+            Directory.Delete(rootPath, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task DeleteAsync_RejectsSymlinkOutsideStorageRoot()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var rootPath = CreateTempDirectory();
+        var outsidePath = Path.Combine(Path.GetTempPath(), $"meldeplattform-outside-{Guid.NewGuid():N}.bin");
+        try
+        {
+            var storage = CreateStorage(rootPath);
+            var key = Guid.NewGuid().ToString("N");
+            var linkPath = Path.Combine(rootPath, "active", key + ".bin");
+            await File.WriteAllBytesAsync(outsidePath, [1, 2, 3]);
+            File.CreateSymbolicLink(linkPath, outsidePath);
+
+            await Assert.ThrowsAsync<IOException>(() => storage.TryDeleteAsync(key));
+            Assert.True(File.Exists(outsidePath));
+        }
+        finally
+        {
+            if (File.Exists(outsidePath))
+            {
+                File.Delete(outsidePath);
+            }
+            Directory.Delete(rootPath, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task ClamAvScanner_TimeoutReturnsFailClosedError()
     {
         if (OperatingSystem.IsWindows())

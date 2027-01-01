@@ -17,6 +17,10 @@ using Meldeplattform.Application.Authorization;
 using Meldeplattform.Infrastructure.Files;
 using Meldeplattform.Application.Files;
 using Meldeplattform.Application.Results;
+using Meldeplattform.Application.Retention;
+using Meldeplattform.Infrastructure.Retention;
+using Microsoft.Extensions.Logging.Abstractions;
+using System.Data;
 
 namespace Meldeplattform.IntegrationTests;
 
@@ -630,7 +634,219 @@ public sealed class PostgresIntegrationTests
             {
                 Directory.Delete(rootPath, recursive: true);
             }
+
         }
+    }
+
+    [Fact]
+    public async Task RetentionPurge_RemovesExpiredReportAndFilesIdempotently()
+    {
+        if (!_fixture.IsAvailable)
+        {
+            return;
+        }
+
+        await using var dbContext = _fixture.CreateContext();
+        await dbContext.Database.MigrateAsync();
+        await dbContext.Database.ExecuteSqlRawAsync(
+            """
+            TRUNCATE TABLE
+                uploaded_files,
+                results,
+                survey_participants,
+                surveys,
+                reporter_group_memberships,
+                reporter_groups,
+                reports
+            RESTART IDENTITY CASCADE
+            """);
+
+        var uploadedAt = new DateTimeOffset(2026, 1, 31, 12, 0, 0, TimeSpan.Zero);
+        var ownerId = Guid.NewGuid();
+        var group = new ReporterGroup("Retention Gruppe", null, uploadedAt);
+        dbContext.ReporterGroups.Add(group);
+        var survey = new Survey(
+            group.Id,
+            ownerId,
+            "Retention Umfrage",
+            null,
+            uploadedAt,
+            [ownerId]);
+        dbContext.Surveys.Add(survey);
+        await dbContext.SaveChangesAsync();
+
+        var report = new Report(survey.Id, ownerId, "Veraltete Meldung", uploadedAt);
+        report.MarkUploaded(uploadedAt);
+        dbContext.Reports.Add(report);
+
+        var file = new UploadedFile(
+            report.Id,
+            "beleg.pdf",
+            Guid.NewGuid().ToString("N"),
+            100,
+            "application/pdf",
+            uploadedAt);
+        file.MarkQuarantined();
+        file.MarkStored("application/pdf", new string('d', 64), uploadedAt);
+        dbContext.UploadedFiles.Add(file);
+        await dbContext.SaveChangesAsync();
+
+        var root = Path.Combine(Path.GetTempPath(), "meldeplattform-retention-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var storage = new LocalFileStorage(
+                Options.Create(new LocalFileStorageOptions { RootPath = root }));
+            await File.WriteAllBytesAsync(
+                Path.Combine(root, "active", file.StorageKey + ".bin"),
+                [1, 2, 3]);
+            var purge = new RetentionPurgeService(
+                dbContext,
+                storage,
+                NullLogger<RetentionPurgeService>.Instance);
+
+            var first = await purge.PurgeExpiredAsync(batchSize: 100, CancellationToken.None);
+            var second = await purge.PurgeExpiredAsync(batchSize: 100, CancellationToken.None);
+
+            Assert.True(first.ReportsClaimed >= 1);
+            Assert.Equal(1, first.ReportsPurged);
+            Assert.Equal(1, first.FilesDeleted);
+            Assert.Equal(0, first.Failures);
+            Assert.Equal(0, second.ReportsClaimed);
+            Assert.False(await dbContext.Reports.AnyAsync(item => item.Id == report.Id));
+            Assert.False(await dbContext.UploadedFiles.AnyAsync(item => item.Id == file.Id));
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+            {
+                Directory.Delete(root, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task ExpiredReport_ConcurrentUploadWaitsForRowLockAndIsRejected()
+    {
+        if (!_fixture.IsAvailable)
+        {
+            return;
+        }
+
+        await using var dbContext = _fixture.CreateContext();
+        await dbContext.Database.MigrateAsync();
+        await dbContext.Database.ExecuteSqlRawAsync(
+            "TRUNCATE TABLE uploaded_files, results, survey_participants, surveys, reporter_group_memberships, reporter_groups, reports RESTART IDENTITY CASCADE");
+
+        var uploadedAt = new DateTimeOffset(2026, 1, 31, 12, 0, 0, TimeSpan.Zero);
+        var ownerId = Guid.NewGuid();
+        var group = new ReporterGroup("Race Gruppe", null, uploadedAt);
+        dbContext.ReporterGroups.Add(group);
+        var survey = new Survey(group.Id, ownerId, "Race Umfrage", null, uploadedAt, [ownerId]);
+        dbContext.Surveys.Add(survey);
+        await dbContext.SaveChangesAsync();
+
+        var report = new Report(survey.Id, ownerId, "Abgelaufene Meldung", uploadedAt);
+        report.MarkUploaded(uploadedAt);
+        dbContext.Reports.Add(report);
+        await dbContext.SaveChangesAsync();
+
+        await using var uploadContext = _fixture.CreateContext();
+        var root = Path.Combine(Path.GetTempPath(), "meldeplattform-race-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var storage = new LocalFileStorage(
+                Options.Create(new LocalFileStorageOptions { RootPath = root }));
+            var uploadService = new ReportUploadService(
+                uploadContext,
+                storage,
+                new CleanMalwareScanner());
+
+            await using var lockTransaction = await dbContext.Database.BeginTransactionAsync(
+                IsolationLevel.Serializable);
+            await dbContext.Database.ExecuteSqlInterpolatedAsync(
+                $"""SELECT "id" FROM "surveys" WHERE "id" = {survey.Id} FOR UPDATE""");
+            await dbContext.Database.ExecuteSqlInterpolatedAsync(
+                $"""SELECT "id" FROM "reports" WHERE "id" = {report.Id} FOR UPDATE""");
+
+            var uploadTask = uploadService.UploadAsync(
+                ownerId,
+                survey.Id,
+                "Konkurrierender Upload",
+                [new ReportUploadFile("race.pdf", "application/pdf", 3, new MemoryStream([1, 2, 3]))]);
+
+            await Task.Delay(200);
+            Assert.False(uploadTask.IsCompleted);
+
+            await lockTransaction.CommitAsync();
+            var result = await uploadTask;
+
+            Assert.False(result.Succeeded);
+            Assert.Contains("retention period", result.Error, StringComparison.OrdinalIgnoreCase);
+            Assert.Equal(0, await uploadContext.UploadedFiles.CountAsync());
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+            {
+                Directory.Delete(root, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task RetentionPurge_FileIoFailureKeepsPendingDeleteAndRetries()
+    {
+        if (!_fixture.IsAvailable)
+        {
+            return;
+        }
+
+        await using var dbContext = _fixture.CreateContext();
+        await dbContext.Database.MigrateAsync();
+        await dbContext.Database.ExecuteSqlRawAsync(
+            "TRUNCATE TABLE uploaded_files, results, survey_participants, surveys, reporter_group_memberships, reporter_groups, reports RESTART IDENTITY CASCADE");
+
+        var uploadedAt = new DateTimeOffset(2026, 1, 31, 12, 0, 0, TimeSpan.Zero);
+        var ownerId = Guid.NewGuid();
+        var group = new ReporterGroup("Retry Gruppe", null, uploadedAt);
+        dbContext.ReporterGroups.Add(group);
+        var survey = new Survey(group.Id, ownerId, "Retry Umfrage", null, uploadedAt, [ownerId]);
+        dbContext.Surveys.Add(survey);
+        await dbContext.SaveChangesAsync();
+
+        var report = new Report(survey.Id, ownerId, "Retry Meldung", uploadedAt);
+        report.MarkUploaded(uploadedAt);
+        dbContext.Reports.Add(report);
+        var file = new UploadedFile(
+            report.Id,
+            "retry.pdf",
+            Guid.NewGuid().ToString("N"),
+            100,
+            "application/pdf",
+            uploadedAt);
+        file.MarkQuarantined();
+        file.MarkStored("application/pdf", new string('e', 64), uploadedAt);
+        dbContext.UploadedFiles.Add(file);
+        await dbContext.SaveChangesAsync();
+
+        var purge = new RetentionPurgeService(
+            dbContext,
+            new FailingCleanupFileStorage(),
+            NullLogger<RetentionPurgeService>.Instance);
+
+        var first = await purge.PurgeExpiredAsync(batchSize: 100, CancellationToken.None);
+        var second = await purge.PurgeExpiredAsync(batchSize: 100, CancellationToken.None);
+        await dbContext.Entry(file).ReloadAsync();
+        await dbContext.Entry(report).ReloadAsync();
+
+        Assert.Equal(0, first.ReportsPurged);
+        Assert.Equal(1, first.Failures);
+        Assert.Equal(1, second.Failures);
+        Assert.True(first.RetryCount >= 1);
+        Assert.Equal(FileStorageStatus.PendingDelete, file.StorageStatus);
+        Assert.Equal(ReportStatus.Expired, report.Status);
     }
 
     [Fact]
@@ -1057,6 +1273,18 @@ public sealed class PostgresIntegrationTests
         }
     }
 
+    private sealed class CleanMalwareScanner : IMalwareScanner
+    {
+        public Task<MalwareScanResult> ScanAsync(
+            string quarantineAbsolutePath,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(new MalwareScanResult(
+                MalwareScanStatus.Clean,
+                null));
+        }
+    }
+
     private sealed class FailingCleanupFileStorage : IFileStorage
     {
         public Task<QuarantinedFile> WriteToQuarantineAsync(
@@ -1075,6 +1303,14 @@ public sealed class PostgresIntegrationTests
         public Task DeleteAsync(string storageKey, CancellationToken cancellationToken = default)
         {
             throw new IOException("Simulated failure.");
+        }
+
+        public Task<FileDeletionOutcome> TryDeleteAsync(
+            string storageKey,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.FromException<FileDeletionOutcome>(
+                new IOException("Simulated failure."));
         }
 
         public Task DeleteQuarantineArtifactsAsync(string storageKey, CancellationToken cancellationToken = default)
@@ -1113,6 +1349,15 @@ public sealed class PostgresIntegrationTests
         public Task DeleteAsync(string storageKey, CancellationToken cancellationToken = default)
         {
             return Task.FromCanceled(cancellationToken.IsCancellationRequested
+                ? cancellationToken
+                : new CancellationToken(canceled: true));
+        }
+
+        public Task<FileDeletionOutcome> TryDeleteAsync(
+            string storageKey,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.FromCanceled<FileDeletionOutcome>(cancellationToken.IsCancellationRequested
                 ? cancellationToken
                 : new CancellationToken(canceled: true));
         }
