@@ -77,4 +77,31 @@ public sealed class ReportUploadTests
         Assert.Equal(FileStorageStatus.Deleted, file.StorageStatus);
         Assert.NotNull(file.DeletedAtUtc);
     }
+
+    [Fact]
+    public void UploadedFile_RepeatedPendingDeleteAndDeleteIsIdempotent()
+    {
+        var now = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        var file = new UploadedFile(
+            Guid.NewGuid(),
+            "beleg.pdf",
+            Guid.NewGuid().ToString("N"),
+            100,
+            "application/pdf",
+            now);
+
+        file.MarkQuarantined();
+        file.MarkStored(
+            "application/pdf",
+            new string('c', 64),
+            now);
+        file.MarkPendingDelete(now.AddDays(1));
+        var deletedAt = file.DeletedAtUtc;
+        file.MarkPendingDelete(now.AddDays(2));
+        file.MarkDeleted();
+        file.MarkDeleted();
+
+        Assert.Equal(FileStorageStatus.Deleted, file.StorageStatus);
+        Assert.Equal(deletedAt, file.DeletedAtUtc);
+    }
 }

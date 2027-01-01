@@ -81,6 +81,13 @@ public sealed class ReportUploadService : IReportUploadService
             .SingleOrDefaultAsync(
                 item => item.SurveyId == surveyId && item.OwnerUserId == ownerUserId,
                 cancellationToken);
+        if (report is not null &&
+            (RetentionPolicy.IsExpired(report.ExpiresAtUtc, DateTimeOffset.UtcNow) ||
+             report.Status == ReportStatus.Expired))
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            return new ReportUploadResult(false, report.Id, "The report retention period has expired.");
+        }
         if (report is null)
         {
             report = new Report(surveyId, ownerUserId, description, DateTimeOffset.UtcNow);
