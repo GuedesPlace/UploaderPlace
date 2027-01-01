@@ -66,4 +66,35 @@ public sealed class ApplicationDbContext : IdentityDbContext<
         });
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(ApplicationDbContext).Assembly);
     }
+
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        RejectAuditMutations();
+        return base.SaveChanges(acceptAllChangesOnSuccess);
+    }
+
+    public override Task<int> SaveChangesAsync(
+        bool acceptAllChangesOnSuccess,
+        CancellationToken cancellationToken = default)
+    {
+        RejectAuditMutations();
+        return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
+
+    public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
+    {
+        RejectAuditMutations();
+        return base.SaveChangesAsync(cancellationToken);
+    }
+
+    private void RejectAuditMutations()
+    {
+        var mutatedAuditEvent = ChangeTracker.Entries<AuditEvent>()
+            .Any(entry =>
+                entry.State is EntityState.Modified or EntityState.Deleted);
+        if (mutatedAuditEvent)
+        {
+            throw new InvalidOperationException("Audit events are append-only.");
+        }
+    }
 }

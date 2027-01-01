@@ -5,13 +5,15 @@ using Meldeplattform.Domain;
 using Meldeplattform.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using Meldeplattform.Application.Audit;
 
 namespace Meldeplattform.Infrastructure.Retention;
 
 public sealed class RetentionPurgeService(
     ApplicationDbContext dbContext,
     IFileStorage fileStorage,
-    ILogger<RetentionPurgeService> logger) : IRetentionPurgeService
+    ILogger<RetentionPurgeService> logger,
+    IAuditRecorder auditRecorder) : IRetentionPurgeService
 {
     public async Task<RetentionPurgeResult> PurgeExpiredAsync(
         int batchSize = 100,
@@ -64,13 +66,27 @@ public sealed class RetentionPurgeService(
             }
         }
 
-        return new RetentionPurgeResult(
+        var result = new RetentionPurgeResult(
             reports.Count,
             reportsPurged,
             filesDeleted,
             failures,
             missingFiles,
             retryCount);
+        await auditRecorder.RecordAsync(
+            new AuditRecord(
+                null,
+                AuditActions.RetentionPurged,
+                "Retention",
+                null,
+                failures == 0 ? "Succeeded" : "PartiallySucceeded",
+                new Dictionary<string, string?>
+                {
+                    ["purged_count"] = reportsPurged.ToString(),
+                    ["retry_count"] = retryCount.ToString()
+                }),
+            cancellationToken);
+        return result;
     }
 
     private sealed record PurgeAttempt(

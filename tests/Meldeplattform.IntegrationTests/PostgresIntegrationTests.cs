@@ -21,6 +21,7 @@ using Meldeplattform.Application.Retention;
 using Meldeplattform.Infrastructure.Retention;
 using Microsoft.Extensions.Logging.Abstractions;
 using System.Data;
+using Meldeplattform.Application.Audit;
 
 namespace Meldeplattform.IntegrationTests;
 
@@ -703,7 +704,8 @@ public sealed class PostgresIntegrationTests
             var purge = new RetentionPurgeService(
                 dbContext,
                 storage,
-                NullLogger<RetentionPurgeService>.Instance);
+                NullLogger<RetentionPurgeService>.Instance,
+                new NoOpAuditRecorder());
 
             var first = await purge.PurgeExpiredAsync(batchSize: 100, CancellationToken.None);
             var second = await purge.PurgeExpiredAsync(batchSize: 100, CancellationToken.None);
@@ -761,7 +763,8 @@ public sealed class PostgresIntegrationTests
             var uploadService = new ReportUploadService(
                 uploadContext,
                 storage,
-                new CleanMalwareScanner());
+                new CleanMalwareScanner(),
+                new NoOpAuditRecorder());
 
             await using var lockTransaction = await dbContext.Database.BeginTransactionAsync(
                 IsolationLevel.Serializable);
@@ -834,7 +837,8 @@ public sealed class PostgresIntegrationTests
         var purge = new RetentionPurgeService(
             dbContext,
             new FailingCleanupFileStorage(),
-            NullLogger<RetentionPurgeService>.Instance);
+            NullLogger<RetentionPurgeService>.Instance,
+            new NoOpAuditRecorder());
 
         var first = await purge.PurgeExpiredAsync(batchSize: 100, CancellationToken.None);
         var second = await purge.PurgeExpiredAsync(batchSize: 100, CancellationToken.None);
@@ -1270,6 +1274,14 @@ public sealed class PostgresIntegrationTests
         if (lastWriteTimeUtc is not null)
         {
             File.SetLastWriteTimeUtc(path, DateTime.SpecifyKind(lastWriteTimeUtc.Value, DateTimeKind.Utc));
+        }
+    }
+
+    private sealed class NoOpAuditRecorder : IAuditRecorder
+    {
+        public Task RecordAsync(AuditRecord record, CancellationToken cancellationToken = default)
+        {
+            return Task.CompletedTask;
         }
     }
 

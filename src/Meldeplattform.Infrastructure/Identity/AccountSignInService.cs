@@ -7,6 +7,7 @@ using System.Buffers.Text;
 using System.Text.Json;
 using Meldeplattform.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Meldeplattform.Application.Audit;
 
 namespace Meldeplattform.Infrastructure.Identity;
 
@@ -15,7 +16,8 @@ public sealed class AccountSignInService(
     UserManager<ApplicationUser> userManager,
     ApplicationDbContext dbContext,
     IHttpContextAccessor httpContextAccessor,
-    ILogger<AccountSignInService> logger) : IAccountSignInService
+    ILogger<AccountSignInService> logger,
+    IAuditRecorder auditRecorder) : IAccountSignInService
 {
     public async Task<AccountSignInResult> PasswordSignInAsync(
         string userName,
@@ -40,9 +42,20 @@ public sealed class AccountSignInService(
         if (result.Succeeded)
         {
             logger.LogInformation("Password sign-in succeeded for user '{UserId}'.", user.Id);
+            await auditRecorder.RecordAsync(
+                new AuditRecord(user.Id, AuditActions.Login, "Account", user.Id.ToString(), "Succeeded"),
+                cancellationToken);
             return AccountSignInResult.Succeeded;
         }
 
+        await auditRecorder.RecordAsync(
+            new AuditRecord(
+                user.Id,
+                AuditActions.Login,
+                "Account",
+                user.Id.ToString(),
+                result.IsLockedOut ? "LockedOut" : result.RequiresTwoFactor ? "MfaRequired" : "Failed"),
+            cancellationToken);
         return result.IsLockedOut
             ? AccountSignInResult.LockedOut
             : result.RequiresTwoFactor
@@ -102,6 +115,9 @@ public sealed class AccountSignInService(
             }
 
             logger.LogInformation("Passkey sign-in succeeded for user '{UserId}'.", user.Id);
+            await auditRecorder.RecordAsync(
+                new AuditRecord(user.Id, AuditActions.Login, "Account", user.Id.ToString(), "Succeeded"),
+                cancellationToken);
             return AccountSignInResult.Succeeded;
         }
 
@@ -142,9 +158,14 @@ public sealed class AccountSignInService(
         }
     }
 
-    public Task SignOutAsync(CancellationToken cancellationToken = default)
+    public async Task SignOutAsync(CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        return signInManager.SignOutAsync();
+        var principalUserId = httpContextAccessor.HttpContext?.User.FindFirstValue(ClaimTypes.NameIdentifier);
+        Guid? actorId = Guid.TryParse(principalUserId, out var parsed) ? parsed : null;
+        await signInManager.SignOutAsync();
+        await auditRecorder.RecordAsync(
+            new AuditRecord(actorId, AuditActions.Logout, "Session", null, "Succeeded"),
+            cancellationToken);
     }
 }

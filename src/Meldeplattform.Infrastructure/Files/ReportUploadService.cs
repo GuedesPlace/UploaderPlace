@@ -6,6 +6,7 @@ using Meldeplattform.Application.Persistence;
 using Meldeplattform.Domain;
 using Meldeplattform.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Meldeplattform.Application.Audit;
 
 namespace Meldeplattform.Infrastructure.Files;
 
@@ -17,15 +18,18 @@ public sealed class ReportUploadService : IReportUploadService
     private readonly ApplicationDbContext _dbContext;
     private readonly IFileStorage _fileStorage;
     private readonly IMalwareScanner _malwareScanner;
+    private readonly IAuditRecorder _auditRecorder;
 
     public ReportUploadService(
         ApplicationDbContext dbContext,
         IFileStorage fileStorage,
-        IMalwareScanner malwareScanner)
+        IMalwareScanner malwareScanner,
+        IAuditRecorder auditRecorder)
     {
         _dbContext = dbContext;
         _fileStorage = fileStorage;
         _malwareScanner = malwareScanner;
+        _auditRecorder = auditRecorder;
     }
 
     public async Task<ReportUploadResult> UploadAsync(
@@ -163,6 +167,15 @@ public sealed class ReportUploadService : IReportUploadService
             report.MarkUploaded(uploadTime);
             await _dbContext.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
+            await _auditRecorder.RecordAsync(
+                new AuditRecord(
+                    ownerUserId,
+                    AuditActions.ReportCreated,
+                    "Report",
+                    report.Id.ToString(),
+                    "Succeeded",
+                    new Dictionary<string, string?> { ["file_count"] = files.Count.ToString() }),
+                cancellationToken);
             return new ReportUploadResult(true, report.Id, null);
         }
         catch

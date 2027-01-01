@@ -9,6 +9,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Meldeplattform.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Meldeplattform.Application.Audit;
 
 namespace Meldeplattform.UnitTests;
 
@@ -171,7 +172,16 @@ public sealed class AccountSignInServiceTests
                     .UseNpgsql("Host=localhost;Database=meldeplattform_unit")
                     .Options),
             accessor ?? new HttpContextAccessor { HttpContext = new DefaultHttpContext() },
-            NullLogger<AccountSignInService>.Instance);
+            NullLogger<AccountSignInService>.Instance,
+            new NoOpAuditRecorder());
+    }
+
+    private sealed class NoOpAuditRecorder : IAuditRecorder
+    {
+        public Task RecordAsync(AuditRecord record, CancellationToken cancellationToken = default)
+        {
+            return Task.CompletedTask;
+        }
     }
 }
 

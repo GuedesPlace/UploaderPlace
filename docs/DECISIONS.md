@@ -279,6 +279,28 @@ Für Upload und Purge werden Survey- und Report-Zeilen in derselben Sperrreihenf
 abgesichert. Lokale Löschoperationen bleiben auf den konfigurierten Storage-Root begrenzt;
 Symlinks außerhalb des Roots werden verweigert.
 
+## ADR-023 – Audit-Feldkatalog, Retention und Export
+
+**Entschieden:** Phase 10 verwendet ein append-only Auditmodell mit UTC-Zeit,
+`ActorUserId`, Aktion, Ressourcentyp, Ressource, Outcome und Korrelations-ID.
+Redigierte Kontextdaten werden auf einen festen Schlüsselkatalog begrenzt; Passwörter,
+Tokens, TOTP-Geheimnisse, Passkey-Challenges, E-Mail-Adressen, Telefonnummern,
+Dateinamen und Datei-/Rohinhalte werden niemals gespeichert.
+**Entschieden:** Auditdaten werden 36 Monate aufbewahrt. Die Retention läuft täglich
+in begrenzten Batches und ist restart-sicher.
+**Entschieden:** Berechtigte Administratoren erhalten eine paginierte ADMIN-Ansicht
+sowie CSV- und JSON-Exporte über serverseitige, `AdminOnly`-geschützte Endpunkte.
+**Begründung:** Die Kombination macht Auditereignisse korrelierbar und für Betrieb/
+Abnahme auswertbar, ohne Secrets oder personenbezogene Payloads in den Log-Store zu
+übertragen.
+**Alternative:** Unstrukturierte freie JSON-Kontexte oder langlebige Auditdaten
+(verworfen wegen Geheimnislecks und undefinierter Aufbewahrung). Clientseitiger Export
+(verworfen wegen fehlender zentraler Policy-Grenze).
+**Folge:** Normale EF-Speichervorgänge verweigern Auditänderungen und -löschung.
+Retention-Deletion erfolgt ausschließlich als begrenzte, administrative
+Batchoperation. Manipulationsschutz gegenüber Datenbankprivilegien ersetzt kein
+externes Log-/Backup-Sicherheitskonzept.
+
 ## Offene Entscheidungen
 
 Die Entscheidungen müssen vor der jeweils genannten Phase getroffen und hier protokolliert
@@ -286,7 +308,7 @@ werden:
 
 1. Debian Stable vs. Ubuntu LTS, Zielrelease/Architektur (vor 12).
 2. At-rest-Dateiverschlüsselung via FS/Volume und Schlüsselverwaltung (vor 12/14).
-3. Lockout-Grenzen und Audit-Aufbewahrung vervollständigen (vor 10).
+3. Lockout-Grenzen vervollständigen (vor 15). Audit-Aufbewahrung ist durch ADR-023 entschieden.
 4. Resultatformat und ggf. gesetzliche Aufbewahrung abseits Rohdaten (vor 08).
 5. Backup-RPO/RTO, Retention-Dauer, Offsite und Vier-Augen-Verfahren (vor 14).
 6. Produktions-PostgreSQL-/Nginx-/Runtime-Minorversion und Fluent-UI-Neuprüfung (vor 12).

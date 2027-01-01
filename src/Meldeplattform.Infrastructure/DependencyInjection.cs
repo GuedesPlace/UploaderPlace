@@ -15,6 +15,8 @@ using Meldeplattform.Application.Results;
 using Meldeplattform.Infrastructure.Results;
 using Meldeplattform.Application.Retention;
 using Meldeplattform.Infrastructure.Retention;
+using Meldeplattform.Application.Audit;
+using Meldeplattform.Infrastructure.Audit;
 
 namespace Meldeplattform.Infrastructure;
 
@@ -44,6 +46,9 @@ public static class DependencyInjection
         services.AddScoped<IResultService, ResultService>();
         services.AddScoped<IInvitationRepository, InvitationRepository>();
         services.AddScoped<IAuditEventRepository, AuditEventRepository>();
+        services.AddScoped<IAuditRecorder, AuditRecorder>();
+        services.AddScoped<IAuditEventQuery, AuditEventQuery>();
+        services.AddHostedService<AuditRetentionHostedService>();
         services.AddScoped<IUnitOfWork>(provider =>
             provider.GetRequiredService<ApplicationDbContext>());
         services.AddScoped<IAccountSignInService, AccountSignInService>();

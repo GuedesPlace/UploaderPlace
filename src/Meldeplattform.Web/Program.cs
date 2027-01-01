@@ -20,6 +20,9 @@ using Meldeplattform.Application.Files;
 using Meldeplattform.Infrastructure.Files;
 using Microsoft.AspNetCore.Authorization;
 using Meldeplattform.Domain;
+using Meldeplattform.Application.Audit;
+using System.Text;
+using System.Text.Json;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.WebHost.ConfigureKestrel(options =>
@@ -522,6 +525,62 @@ app.MapGet("/files/{fileId:guid}", async (
         safeName,
         enableRangeProcessing: false);
 }).RequireAuthorization(AuthorizationPolicies.AdminOrReporter);
+
+static string Csv(string? value)
+{
+    var escaped = (value ?? string.Empty).Replace("\"", "\"\"");
+    return $"\"{escaped}\"";
+}
+
+app.MapGet("/admin/audit/export.csv", async (
+    IAuditEventQuery auditQuery,
+    CancellationToken cancellationToken) =>
+{
+    var items = await auditQuery.ExportAsync(
+        new AuditFilter(null, null, null, null, null, null),
+        cancellationToken);
+    var builder = new StringBuilder();
+    builder.AppendLine("occurred_at_utc,actor_user_id,action,resource_type,resource_id,outcome,correlation_id,redacted_context_json");
+    foreach (var item in items)
+    {
+        builder.AppendLine(string.Join(",",
+            Csv(item.OccurredAtUtc.ToString("O")),
+            Csv(item.ActorUserId?.ToString()),
+            Csv(item.Action),
+            Csv(item.ResourceType),
+            Csv(item.ResourceId),
+            Csv(item.Outcome),
+            Csv(item.CorrelationId.ToString()),
+            Csv(item.RedactedContextJson)));
+    }
+
+    return Results.File(
+        Encoding.UTF8.GetBytes(builder.ToString()),
+        "text/csv",
+        "audit-export.csv");
+}).RequireAuthorization(AuthorizationPolicies.AdminOnly);
+
+app.MapGet("/admin/audit/export.json", async (
+    IAuditEventQuery auditQuery,
+    CancellationToken cancellationToken) =>
+{
+    var items = await auditQuery.ExportAsync(
+        new AuditFilter(null, null, null, null, null, null),
+        cancellationToken);
+    var payload = items.Select(item => new
+    {
+        occurredAtUtc = item.OccurredAtUtc,
+        actorUserId = item.ActorUserId,
+        action = item.Action,
+        resourceType = item.ResourceType,
+        resourceId = item.ResourceId,
+        outcome = item.Outcome,
+        correlationId = item.CorrelationId,
+        redactedContext = item.RedactedContextJson
+    });
+    var json = JsonSerializer.Serialize(payload);
+    return Results.Text(json, "application/json");
+}).RequireAuthorization(AuthorizationPolicies.AdminOnly);
 
 app.Run();
 
