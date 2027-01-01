@@ -5,6 +5,13 @@
 Sicherheitsrelevante und administrative Aktionen unveränderlich, redigiert und korrelierbar
 protokollieren, ohne Secrets oder Dateiinhalte.
 
+## Bindende Entscheidungen
+
+- Aufbewahrung: 36 Monate.
+- Exportformate: CSV und JSON.
+- ADMIN-only Ansicht und Exporte.
+- Kein frei strukturierter, unsanitierter Kontext.
+
 ## Anforderungen
 
 Append-only Auditmodell, Actor/Ziel/Aktion/Outcome/Zeit/Korrelation, Events für Login, MFA,

@@ -1,0 +1,132 @@
+@page "/admin/audit"
+@attribute [Authorize(Policy = AuthorizationPolicies.AdminOnly)]
+@rendermode InteractiveServer
+@using Meldeplattform.Application.Audit
+@inject IAuditEventQuery AuditQuery
+
+<PageTitle>Auditprotokoll</PageTitle>
+<h1>Auditprotokoll</h1>
+
+<EditForm Model="@FilterModel" OnSubmit="ApplyFilter" FormName="audit-filter">
+    <div>
+        <label for="audit-action">Aktion</label>
+        <InputText id="audit-action" @bind-Value="FilterModel.Action" />
+    </div>
+    <div>
+        <label for="audit-resource-type">Ressourcentyp</label>
+        <InputText id="audit-resource-type" @bind-Value="FilterModel.ResourceType" />
+    </div>
+    <div>
+        <label for="audit-resource-id">Ressourcen-ID</label>
+        <InputText id="audit-resource-id" @bind-Value="FilterModel.ResourceId" />
+    </div>
+    <div>
+        <label for="audit-outcome">Outcome</label>
+        <InputText id="audit-outcome" @bind-Value="FilterModel.Outcome" />
+    </div>
+    <button type="submit">Filtern</button>
+</EditForm>
+
+<p>
+    <a href="/admin/audit/export.csv" target="_blank" rel="noopener">CSV exportieren</a>
+    |
+    <a href="/admin/audit/export.json" target="_blank" rel="noopener">JSON exportieren</a>
+</p>
+
+@if (Page is null)
+{
+    <p>Auditereignisse werden geladen.</p>
+}
+else if (Page.Items.Count == 0)
+{
+    <p>Keine Auditereignisse gefunden.</p>
+}
+else
+{
+    <table>
+        <thead>
+            <tr>
+                <th>Zeit (UTC)</th>
+                <th>Actor</th>
+                <th>Aktion</th>
+                <th>Ressource</th>
+                <th>Outcome</th>
+                <th>Korrelation</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var item in Page.Items)
+            {
+                <tr>
+                    <td>@item.OccurredAtUtc.ToString("O")</td>
+                    <td>@(item.ActorUserId?.ToString() ?? "System")</td>
+                    <td>@item.Action</td>
+                    <td>@item.ResourceType:@item.ResourceId</td>
+                    <td>@item.Outcome</td>
+                    <td>@item.CorrelationId</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+    <p>
+        Seite @Page.Page von @Math.Max(1, (int)Math.Ceiling(Page.TotalCount / (double)Page.PageSize))
+        (@Page.TotalCount Ereignisse)
+    </p>
+    @if (Page.Page > 1)
+    {
+        <button type="button" @onclick="PreviousPage">Zurück</button>
+    }
+    @if (Page.Page * Page.PageSize < Page.TotalCount)
+    {
+        <button type="button" @onclick="NextPage">Weiter</button>
+    }
+}
+
+@code {
+    private AuditFilterModel FilterModel { get; } = new();
+    private AuditPage? Page { get; set; }
+    private int CurrentPage { get; set; } = 1;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+    }
+
+    private async Task ApplyFilter()
+    {
+        CurrentPage = 1;
+        await LoadAsync();
+    }
+
+    private Task PreviousPage()
+    {
+        CurrentPage = Math.Max(1, CurrentPage - 1);
+        return LoadAsync();
+    }
+
+    private Task NextPage()
+    {
+        CurrentPage++;
+        return LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        var filter = new AuditFilter(
+            null,
+            null,
+            FilterModel.Action,
+            FilterModel.ResourceType,
+            FilterModel.Outcome,
+            FilterModel.ResourceId);
+        Page = await AuditQuery.QueryAsync(filter, CurrentPage, 25, CancellationToken.None);
+    }
+
+    private sealed class AuditFilterModel
+    {
+        public string? Action { get; set; }
+        public string? ResourceType { get; set; }
+        public string? ResourceId { get; set; }
+        public string? Outcome { get; set; }
+    }
+}

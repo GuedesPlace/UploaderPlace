@@ -16,4 +16,9 @@ public sealed class AuditEventRepository : IAuditEventRepository
     {
         _dbContext.AuditEvents.Add(auditEvent);
     }
+
+    public Task SaveChangesAsync(CancellationToken cancellationToken = default)
+    {
+        return _dbContext.SaveChangesAsync(cancellationToken);
+    }
 }

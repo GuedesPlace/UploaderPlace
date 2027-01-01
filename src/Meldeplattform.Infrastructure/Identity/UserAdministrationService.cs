@@ -7,6 +7,7 @@ using Meldeplattform.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using Meldeplattform.Application.Audit;
 
 namespace Meldeplattform.Infrastructure.Identity;
 
@@ -14,7 +15,8 @@ public sealed class UserAdministrationService(
     ApplicationDbContext dbContext,
     UserManager<ApplicationUser> userManager,
     IInvitationRepository invitationRepository,
-    ILogger<UserAdministrationService> logger) : IUserAdministrationService
+    ILogger<UserAdministrationService> logger,
+    IAuditRecorder auditRecorder) : IUserAdministrationService
 {
     private static readonly TimeSpan InvitationLifetime = TimeSpan.FromHours(24);
 
@@ -172,6 +174,15 @@ public sealed class UserAdministrationService(
             actorUserId,
             invitation.Id,
             user.Id);
+        await auditRecorder.RecordAsync(
+            new AuditRecord(
+                actorUserId,
+                AuditActions.InvitationCreated,
+                "Invitation",
+                invitation.Id.ToString(),
+                "Succeeded",
+                new Dictionary<string, string?> { ["count"] = activeGroups.Count.ToString() }),
+            cancellationToken);
         return new InvitationCreationResult(invitation.Id, user.Id, token);
     }
 
@@ -262,6 +273,14 @@ public sealed class UserAdministrationService(
             actorUserId,
             replacement.Id,
             targetUserId);
+        await auditRecorder.RecordAsync(
+            new AuditRecord(
+                actorUserId,
+                AuditActions.InvitationRegenerated,
+                "Invitation",
+                replacement.Id.ToString(),
+                "Succeeded"),
+            cancellationToken);
         return new InvitationCreationResult(replacement.Id, targetUserId, token);
     }
 
@@ -356,6 +375,14 @@ public sealed class UserAdministrationService(
             "Invitation '{InvitationId}' was activated for user '{UserId}'.",
             invitation.Id,
             user.Id);
+        await auditRecorder.RecordAsync(
+            new AuditRecord(
+                user.Id,
+                AuditActions.InvitationAccepted,
+                "Invitation",
+                invitation.Id.ToString(),
+                "Succeeded"),
+            cancellationToken);
         return true;
     }
 
@@ -449,6 +476,14 @@ public sealed class UserAdministrationService(
                 actorUserId,
                 targetUserId,
                 isActive);
+            await auditRecorder.RecordAsync(
+                new AuditRecord(
+                    actorUserId,
+                    isActive ? AuditActions.AccountActivated : AuditActions.AccountDeactivated,
+                    "Account",
+                    targetUserId.ToString(),
+                    "Succeeded"),
+                cancellationToken);
         }
 
         return result.Succeeded;
@@ -509,6 +544,14 @@ public sealed class UserAdministrationService(
                 "Admin '{ActorUserId}' reset password for '{TargetUserId}'.",
                 actorUserId,
                 targetUserId);
+            await auditRecorder.RecordAsync(
+                new AuditRecord(
+                    actorUserId,
+                    AuditActions.AccountReset,
+                    "Account",
+                    targetUserId.ToString(),
+                    "Succeeded"),
+                cancellationToken);
         }
 
         return result.Succeeded;
