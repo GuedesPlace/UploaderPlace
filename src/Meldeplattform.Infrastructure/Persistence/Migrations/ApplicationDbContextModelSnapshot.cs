@@ -365,6 +365,11 @@ namespace Meldeplattform.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("updated_by_user_id");
 
+                    b.Property<string>("WithdrawReason")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("withdraw_reason");
+
                     b.Property<DateTimeOffset?>("WithdrawnAtUtc")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("withdrawn_at_utc");
@@ -383,6 +388,7 @@ namespace Meldeplattform.Infrastructure.Persistence.Migrations
                     b.ToTable("results", null, t =>
                         {
                             t.HasCheckConstraint("ck_results_status", "status IN (0, 1, 2, 3)");
+                           t.HasCheckConstraint("ck_results_withdraw_reason", "status <> 3 OR (withdraw_reason IS NOT NULL AND char_length(btrim(withdraw_reason)) BETWEEN 1 AND 2000)");
                         });
                 });
 

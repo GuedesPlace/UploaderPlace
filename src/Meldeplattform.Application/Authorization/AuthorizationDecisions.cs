@@ -34,6 +34,7 @@ public static class AuthorizationDecisions
         return isAdmin ||
                (result.Status == ResultStatus.Published &&
                 result.SurveyId == survey.Id &&
+                survey.Status == SurveyStatus.Open &&
                 survey.Participants.Any(participant => participant.UserId == userId));
     }
 

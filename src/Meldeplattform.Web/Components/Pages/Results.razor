@@ -1,0 +1,117 @@
+@page "/results"
+@page "/results/{ResultId:guid}"
+@attribute [Authorize(Policy = AuthorizationPolicies.ReporterOnly)]
+@rendermode InteractiveServer
+@implements IAsyncDisposable
+@using Meldeplattform.Application.Results
+@using Meldeplattform.Domain
+@using Meldeplattform.Infrastructure.Identity
+@using Microsoft.AspNetCore.Identity
+@inject IResultService ResultService
+@inject AuthenticationStateProvider AuthenticationStateProvider
+@inject UserManager<ApplicationUser> UserManager
+
+<PageTitle>Resultate</PageTitle>
+<h1>Freigegebene Resultate</h1>
+
+@if (StatusMessage is not null)
+{
+    <p role="status">@StatusMessage</p>
+}
+
+@if (ResultItems.Count == 0)
+{
+    <p>Keine freigegebenen Resultate vorhanden.</p>
+}
+else
+{
+    @foreach (var result in ResultItems)
+    {
+        <article>
+            <h2>@result.Title</h2>
+            <p><small>Veröffentlicht: @result.PublishedAtUtc?.ToLocalTime().ToString("g")</small></p>
+            <pre>@result.Content</pre>
+        </article>
+    }
+}
+
+@code {
+    [Parameter]
+    public Guid? ResultId { get; set; }
+
+    private IReadOnlyCollection<Result> ResultItems { get; set; } = [];
+    private string? StatusMessage { get; set; }
+    private PeriodicTimer? RevalidationTimer;
+    private CancellationTokenSource? RevalidationCancellation;
+    private Task? RevalidationTask;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await RefreshResultItemsAsync();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+        {
+            return;
+        }
+
+        RevalidationCancellation = new CancellationTokenSource();
+        RevalidationTimer = new PeriodicTimer(TimeSpan.FromSeconds(30));
+        RevalidationTask = RevalidatePeriodicallyAsync(RevalidationTimer, RevalidationCancellation.Token);
+    }
+
+    private async Task RefreshResultItemsAsync()
+    {
+        var principal = (await AuthenticationStateProvider.GetAuthenticationStateAsync()).User;
+        var user = await UserManager.GetUserAsync(principal);
+        if (user is null)
+        {
+            StatusMessage = "Konto konnte nicht geladen werden.";
+            ResultItems = [];
+            return;
+        }
+
+        if (ResultId is not null)
+        {
+            var result = await ResultService.FindPublishedForReporterAsync(user.Id, ResultId.Value);
+            ResultItems = result is null ? [] : [result];
+            StatusMessage = result is null
+                ? "Das angeforderte Resultat ist nicht verfügbar."
+                : null;
+            return;
+        }
+
+        ResultItems = await ResultService.ListPublishedForReporterAsync(user.Id);
+        StatusMessage = null;
+    }
+
+    private async Task RevalidatePeriodicallyAsync(PeriodicTimer timer, CancellationToken cancellationToken)
+    {
+        try
+        {
+            while (await timer.WaitForNextTickAsync(cancellationToken))
+            {
+                await RefreshResultItemsAsync();
+                await InvokeAsync(StateHasChanged);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        RevalidationCancellation?.Cancel();
+        RevalidationTimer?.Dispose();
+
+        if (RevalidationTask is not null)
+        {
+            await RevalidationTask;
+        }
+
+        RevalidationCancellation?.Dispose();
+    }
+}
